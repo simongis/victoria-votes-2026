@@ -149,11 +149,10 @@ describe('staleLine', () => {
     expect(staleLine(status({ ingested_at: NOW - 15 * 60_000 }), NOW, fmt)).toBeNull()
     expect(staleLine(status({ ingested_at: NOW - 60_000 }), NOW, fmt)).toBeNull()
   })
-  it('warns when ingested_at is more than 15 minutes old while live', () => {
-    expect(staleLine(status({ ingested_at: NOW - 20 * 60_000 }), NOW, fmt)).toBe('Last updated 9:40 pm. Results may be behind.')
-  })
-  it('warns without a time when ingested_at is missing', () => {
-    expect(staleLine(status({ ingested_at: null }), NOW, fmt)).toBe('Results may be behind.')
+  it('VE-323: never warns "Results may be behind." (the pill says the VEC count is paused)', () => {
+    expect(staleLine(status({ ingested_at: NOW - 20 * 60_000 }), NOW, fmt)).toBeNull()
+    expect(staleLine(status({ ingested_at: NOW - 3 * 60 * 60_000 }), NOW, fmt)).toBeNull()
+    expect(staleLine(status({ ingested_at: null }), NOW, fmt)).toBeNull()
   })
   it('says nothing before any snapshot exists, whatever ingested_at is (VE-265: nothing can be behind yet)', () => {
     expect(staleLine(status({ snapshot_id: null, ingested_at: null }), NOW, fmt)).toBeNull()

@@ -56,9 +56,10 @@ export function staleLine(status: StatusAttributes | null, now: number, fmt: (ms
   if (!status || status.state !== 'live') return null
   // VE-265: a live row before the first snapshot (seeded ahead of election night) has nothing that could be behind.
   if (status.snapshot_id === null || status.snapshot_id === undefined) return null
-  const at = status.ingested_at
-  if (at === null || at === undefined) return 'Results may be behind.'
-  return now - at > STALE_AFTER_MS ? `Last updated ${fmt(at)}. Results may be behind.` : null
+  // VE-323 (Simon, 29 Nov): no "Results may be behind." banner. When the VEC stops publishing (overnight, 4:01 am) the
+  // banner read as our app being broken; the header pill already says the VEC count is paused and when it last updated.
+  void now; void fmt; void STALE_AFTER_MS
+  return null
 }
 
 const SEAT_FIELDS = ['seats_ALP', 'seats_LIB', 'seats_NAT', 'seats_GRN', 'seats_ONP', 'seats_IND', 'seats_OTH', 'seats_declared', 'seats_in_doubt'] as const

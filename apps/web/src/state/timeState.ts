@@ -57,6 +57,7 @@ export function pillWords(state: TimeState, labelled: boolean): { long: string; 
     case 'final':
       return { long: 'Final · count complete ', short: 'Final · ' }
     case 'paused':
-      return { long: 'Counting paused · last update ', short: 'Paused · ' }
+      // VE-323: name the VEC, so a pause in its count does not read as this app stalling.
+      return { long: 'VEC count paused · last VEC update ', short: 'VEC paused · ' }
   }
 }

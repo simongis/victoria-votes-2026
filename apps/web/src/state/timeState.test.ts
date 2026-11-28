@@ -57,7 +57,7 @@ describe('pillWords', () => {
     expect(pillWords('live', false)).toEqual({ long: 'Live · ', short: 'Live · ' })
     expect(pillWords('rewinding', false)).toEqual({ long: 'Rewinding · ', short: 'Rewinding · ' })
     expect(pillWords('final', false)).toEqual({ long: 'Final · count complete ', short: 'Final · ' })
-    expect(pillWords('paused', false)).toEqual({ long: 'Counting paused · last update ', short: 'Paused · ' })
+    expect(pillWords('paused', false)).toEqual({ long: 'VEC count paused · last VEC update ', short: 'VEC paused · ' })
   })
   it('never says Live for replay or trial data (the badge names it)', () => {
     expect(pillWords('live', true)).toEqual({ long: '', short: '' })
