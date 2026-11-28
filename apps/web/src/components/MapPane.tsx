@@ -8,15 +8,19 @@ import { allDeclared, seatLabel } from '../views/encoding'
 import type { MapCamera } from '../views/projection'
 import { getMotion } from '../state/motion'
 import { useFx } from './Effects'
-import { boxInside, FIT_PAD, fitCam, frame, panBy, toMatrix, toScreen, worldBox, zoomAbout, type Cam } from './map/camera'
+import { boxInside, FIT_PAD, fitCam, frame, toMatrix, toScreen, worldBox, zoomAbout, type Cam } from './map/camera'
+import { attachPanZoom } from './map/gestures'
+import { ZoomButtons } from './map/ZoomButtons'
 import { popStyle } from '../derive/focus'
 import { HexLabel, type HexAnchor } from './HexLabel'
+import { SeatCard } from './SeatCard'
+import { seatCard } from '../derive/seatCard'
+import type { Colour } from '../state/view'
 import { BoothLayer } from './booths/BoothLayer'
 import { boothLabel, type BoothDot } from './booths/dots'
 import { nearestDot, type ScreenDot } from './booths/hit'
 import { placeBooths, screenDots } from './booths/place'
 import { onFill } from './map/ink'
-import { VIC_OUTLINE_PATH, VIC_OUTLINE_VIEWBOX } from './map/vicOutline'
 import { loadTier, pathBoxTicks, pathCentre, tierFor, type Box, type Tier } from './map/tiers'
 import { clampOver, frameSeat, NO_INSET, railCover, unionBox, type Inset } from './map/frameSeat'
 import { FLOAT_ROW_PX, PANEL_HALF } from './sheet/sheet'
@@ -57,6 +61,10 @@ interface Props {
   railOpen?: boolean
   /** VE-235: a portrait phone at rest. Victoria sits top-aligned under the View row and the closest seats show below it, until the map is moved. */
   rest?: boolean
+  /** VE-321: the colour story on show, for the seat card's own figure (Trust's swing). */
+  colour?: Colour
+  /** VE-321: the seat card on hover (the main colour views); off under a More ways lens, which has its own labels. */
+  seatCards?: boolean
 }
 
 /** Is the paper dark? Picks which way the quiet marks lean: a light line on dark, a dark line on light. */
@@ -65,8 +73,6 @@ const darkPaper = (pal: Palette): boolean => 0.299 * pal.paper[0] + 0.587 * pal.
 /** VE-235: the resting layout is used only when it leaves at least this much below the picture (else the cards would not fit anyway). */
 const REST_MIN_ROOM_PX = 120
 const reducedMotion = (): boolean => getMotion() === 'reduced'
-/** Pixels a pointer may wander and still count as a tap. */
-const SLOP = 5
 const BANDS = [0, 1, 2] as const
 /** A declared tick is drawn only in a seat at least this many pixels across; at state scale inner Melbourne is a speck and the rail says "Won" anyway. */
 const MIN_TICK_SEAT_PX = 18
@@ -124,7 +130,7 @@ const ZOOMED = 0.97
  * Each layer's paths sit under one matrix group, set by hand during a gesture (a React render per frame would be
  * wasteful); the blur and shadow filters sit outside that group, so they stay in screen pixels as the map zooms.
  */
-export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSelect, ring = null, dots = null, flash = null, onPickBooth, pickedBooth = null, railOpen = false, rest = false }: Props) {
+export function MapPane({ apiRef, districts, seats, paints, certainty, selected, pop, onSelect, ring = null, dots = null, flash = null, onPickBooth, pickedBooth = null, railOpen = false, rest = false, colour = 'leader', seatCards = true }: Props) {
   const pal = usePalette()
   const fx = useFx()
   // Phones show one Victoria map the reader pinches and pans (ADR 0032, VE-217); the Melbourne close-up is gone.
@@ -139,6 +145,9 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
   const [hover, setHover] = useState<number | null>(null)
   // The dot under a mouse pointer or keyboard focus (VE-77c): its id and where it sits, so the label can be anchored. The dot itself is read fresh from `dots`.
   const [boothTip, setBoothTip] = useState<{ id: number; anchor: HexAnchor; keyboard: boolean } | null>(null)
+  // VE-321: the seat card for a mouse hover, anchored where the pointer entered the seat (a seat's own box can be most of
+  // Victoria). Mouse only, as the ring: a tap still opens the panel. The usual map only: Polling places keep their dot label.
+  const [seatTip, setSeatTip] = useState<{ id: number; anchor: HexAnchor } | null>(null)
   const dotsRef = useRef(dots)
   useEffect(() => {
     dotsRef.current = dots
@@ -451,121 +460,54 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
     })
     watch.observe(container)
 
-    // ---- gestures: one pointer drags, two pinch, the wheel zooms, a tap selects ----
-    const down = new Map<number, { x: number; y: number }>()
+    // ---- gestures: one pointer drags, two pinch, the wheel zooms, a tap selects (map/gestures.ts, shared with the More ways maps) ----
     let tapId: string | null = null
     let tapDot: BoothDot | null = null
-    let travelled = 0
-    let pinch: { d: number } | null = null
-    const local = (e: { clientX: number; clientY: number }) => {
-      const r = svg.getBoundingClientRect()
-      return { x: e.clientX - r.left, y: e.clientY - r.top }
-    }
-    const dist = () => {
-      const [a, b] = [...down.values()]
-      return Math.hypot(a!.x - b!.x, a!.y - b!.y)
-    }
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return
-      stop()
-      svg.classList.remove('is-moving')
-      down.set(e.pointerId, local(e))
-      if (down.size === 1) {
-        travelled = 0
+    const gestures = attachPanZoom(svg, {
+      pane: () => svg,
+      cam: () => cam,
+      size: () => ({ w, h }),
+      down: () => {
+        stop()
+        svg.classList.remove('is-moving')
+      },
+      press: (e, x, y) => {
         tapId = (e.target as Element).closest('[data-district]')?.getAttribute('data-district') ?? null
         tapDot = null
         // Polling places: a dot near the tap wins over the seat under it, so a dot always picks its own seat.
-        const p = local(e)
-        const near = ctl.current?.nearDot(p.x, p.y, e.pointerType === 'touch' ? 16 : 9)
+        const near = ctl.current?.nearDot(x, y, e.pointerType === 'touch' ? 16 : 9)
         if (near) {
           tapId = String(near.dot.districtId)
           tapDot = near.dot
         }
-      } else {
-        // A second finger: it is a pinch, never a tap.
-        travelled = Infinity
-        pinch = down.size === 2 ? { d: dist() } : null
-      }
-    }
-    const onMove = (e: PointerEvent) => {
-      const prev = down.get(e.pointerId)
-      if (!prev || !cam) return
-      const p = local(e)
-      down.set(e.pointerId, p)
-      if (down.size === 1) {
-        travelled += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)
-        if (travelled <= SLOP) return
-        // A drag only counts as a drag once it leaves the tap slop; capture then so it survives leaving the pane.
-        if (!svg.hasPointerCapture(e.pointerId)) {
-          svg.setPointerCapture(e.pointerId)
-          svg.classList.add('is-dragging')
+      },
+      move: (next, kind) => {
+        if (kind === 'wheel') {
+          stop()
+          setBoothTip(null)
         }
         markTouched()
         moving()
-        set(clamp(panBy(cam, p.x - prev.x, p.y - prev.y)))
-        container.dataset.fitted = 'pending'
-      } else if (down.size === 2 && pinch) {
-        const [a, b] = [...down.values()]
-        const d = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-        const mx = (a!.x + b!.x) / 2
-        const my = (a!.y + b!.y) / 2
-        // The midpoint's own drift pans, the change in spread zooms about the midpoint.
-        const others = [...down.entries()].find(([id]) => id !== e.pointerId)![1]
-        const pm = { x: (prev.x + others.x) / 2, y: (prev.y + others.y) / 2 }
-        markTouched()
-        moving()
-        let next = panBy(cam, mx - pm.x, my - pm.y)
-        if (pinch.d > 0 && d > 0) next = zoomAbout(next, d / pinch.d, mx, my, w, h)
-        pinch.d = d
         set(clamp(next))
-        container.dataset.fitted = 'pending'
-      }
-    }
-    const onUp = (e: PointerEvent) => {
-      if (!down.has(e.pointerId)) return
-      down.delete(e.pointerId)
-      if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId)
-      if (down.size < 2) pinch = null
-      if (down.size === 0) {
-        svg.classList.remove('is-dragging')
-        if (e.type === 'pointerup' && travelled <= SLOP) {
-          // A tap: the district it started on, or none (empty paper clears the selection, as before).
-          // A dot opens its own panel when the host asked for one (VE-208); otherwise it picks its seat.
-          if (tapDot && pickBoothRef.current) pickBoothRef.current(tapDot)
-          else selectRef.current(tapId === null ? null : Number(tapId))
-        } else settle()
-      }
-    }
-    const onWheel = (e: WheelEvent) => {
-      if (!cam) return
-      e.preventDefault()
-      stop()
-      setBoothTip(null)
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
-      // A trackpad pinch arrives as ctrl + wheel with small deltas, so it gets a bigger gain.
-      const k = Math.exp((-e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0018)))
-      const p = local(e)
-      markTouched()
-      moving()
-      set(clamp(zoomAbout(cam, k, p.x, p.y, w, h)))
-      window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(settle, 180)
-    }
-    svg.addEventListener('pointerdown', onDown)
-    svg.addEventListener('pointermove', onMove)
-    svg.addEventListener('pointerup', onUp)
-    svg.addEventListener('pointercancel', onUp)
-    svg.addEventListener('wheel', onWheel, { passive: false })
+        if (kind === 'wheel') {
+          window.clearTimeout(settleTimer)
+          settleTimer = window.setTimeout(settle, 180)
+        } else container.dataset.fitted = 'pending'
+      },
+      tap: () => {
+        // A tap: the district it started on, or none (empty paper clears the selection, as before).
+        // A dot opens its own panel when the host asked for one (VE-208); otherwise it picks its seat.
+        if (tapDot && pickBoothRef.current) pickBoothRef.current(tapDot)
+        else selectRef.current(tapId === null ? null : Number(tapId))
+      },
+      end: settle,
+    })
 
     return () => {
       stop()
       window.clearTimeout(moveTimer)
       watch.disconnect()
-      svg.removeEventListener('pointerdown', onDown)
-      svg.removeEventListener('pointermove', onMove)
-      svg.removeEventListener('pointerup', onUp)
-      svg.removeEventListener('pointercancel', onUp)
-      svg.removeEventListener('wheel', onWheel)
+      gestures.detach()
       if (apiRef) apiRef.current = null
       ctl.current = null
     }
@@ -731,6 +673,13 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
           if (e.pointerType !== 'mouse' || e.buttons !== 0) return
           const id = (e.target as Element).closest('[data-district]')?.getAttribute('data-district')
           setHover(id == null ? null : Number(id))
+          const box = containerRef.current?.getBoundingClientRect()
+          if (id == null || dotsRef.current || !box) setSeatTip(null)
+          else {
+            const x = e.clientX - box.left
+            const y = e.clientY - box.top
+            setSeatTip((t) => (t && t.id === Number(id) ? t : { id: Number(id), anchor: { left: x - 2, right: x + 2, top: y - 10, bottom: y + 10 } }))
+          }
         }}
         onPointerMove={(e) => {
           if (!dotsRef.current || e.pointerType !== 'mouse' || e.buttons !== 0) return
@@ -742,10 +691,12 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
         }}
         onPointerLeave={() => {
           setHover(null)
+          setSeatTip(null)
           setBoothTip((t) => (t && !t.keyboard ? null : t))
         }}
         onPointerDown={() => {
           setHover(null)
+          setSeatTip(null)
           setBoothTip((t) => (t && !t.keyboard ? null : t))
         }}
       >
@@ -814,6 +765,14 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
             ))}
           </g>
         </g>
+        {/* Changing hands (VE-326): another party ahead, not settled. A dashed edge in the 2022 holder's colour, above the fills so a neighbour's edge does not break it. */}
+        <g className="map-marks" data-layer="ahead">
+          <g className="world">
+            {ids.filter((id) => paints.get(id)?.dash).map((id) => (
+              <path key={id} className="map-ahead" data-ahead={id} d={tier?.paths.get(id)} fillRule="evenodd" fill="none" stroke={css(pal.party[paints.get(id)!.dash!])} pointerEvents="none" aria-hidden />
+            ))}
+          </g>
+        </g>
         {/* Gains (VE-156): above every fill so neighbours never cover a changed seat, below the declared ticks. */}
         <g className="map-marks" data-layer="gains" filter={gains.length > 0 ? 'url(#map-lift)' : undefined}>
           <g className="world">
@@ -866,29 +825,17 @@ export function MapPane({ apiRef, seats, paints, certainty, selected, pop, onSel
           <g className="world">{selPath && <path d={selPath} fill="none" stroke={css(pal.selected)} strokeWidth={3} />}</g>
         </g>
       </svg>
+      {seatCards && seatTip && !dots && seatTip.id !== selected && seats.get(seatTip.id) && (
+        <HexLabel key={seatTip.id} anchor={seatTip.anchor} bounds={{ width: size.w, height: size.h }} keyboard={false}>
+          <SeatCard card={seatCard(seats.get(seatTip.id)!, colour, districts.features.find((f) => f.properties.district_id === seatTip.id)?.properties)} />
+        </HexLabel>
+      )}
       {tipDot && boothTip && <HexLabel key={tipDot.id} text={boothLabel(tipDot)} anchor={boothTip.anchor} bounds={{ width: size.w, height: size.h }} keyboard={boothTip.keyboard} />}
       {/* Phones only (CSS), while zoomed in: back to the whole state (VE-217). Desktop keeps its outline button below. */}
       <button type="button" className="map-whole" data-testid="map-whole" title="Show all of Victoria" onClick={() => ctl.current?.fit()}>
         Whole state
       </button>
-      <div className="map-zoom">
-        {/* Desktop only (CSS), above + and -: back to the whole state. The icon is Victoria's real outline (ADR 0024). */}
-        <button type="button" className="map-zoom__fit" data-testid="map-fit" aria-label="Show all of Victoria" title="Show all of Victoria" onClick={() => ctl.current?.fit()}>
-          <svg viewBox={VIC_OUTLINE_VIEWBOX} aria-hidden="true">
-            <path d={VIC_OUTLINE_PATH} />
-          </svg>
-        </button>
-        <button type="button" aria-label="Zoom in" onClick={() => ctl.current?.zoomBy(2)}>
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M9 3v12M3 9h12" />
-          </svg>
-        </button>
-        <button type="button" aria-label="Zoom out" onClick={() => ctl.current?.zoomBy(0.5)}>
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M3 9h12" />
-          </svg>
-        </button>
-      </div>
+      <ZoomButtons onFit={() => ctl.current?.fit()} onIn={() => ctl.current?.zoomBy(2)} onOut={() => ctl.current?.zoomBy(0.5)} />
     </div>
     </>
   )

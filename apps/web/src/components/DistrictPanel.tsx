@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CandidateAttributes } from '@vic26/schema'
-import type { PartyBucket } from '@vic26/schema'
-import { WITHHELD_LINE, panelLeadLine, tcpBasisLine, type Seat } from '../derive/seats'
-import { bucketLeadNote, bucketRowNames, fpDisclosureLabel, heldLine, nightSides } from '../derive/panel'
+import type { CandidateAttributes, DistrictStatic, PartyBucket } from '@vic26/schema'
+import { WITHHELD_LINE, type Seat } from '../derive/seats'
+import { bucketLeadNote, bucketRowNames, fpDisclosureLabel, nightLabels, votesRounded } from '../derive/panel'
+import { leadFact, prefsFact, signedPts, swingFact } from '../derive/panelFacts'
+import { changeWords } from '../derive/changeWords'
+import { SHORT, seatChip } from '../derive/seatCard'
+import type { Colour } from '../state/view'
+import { ChangeLine } from './SeatCard'
 import { sparkPath } from '../derive/pulse'
-import { gainShown, resultWords } from '../derive/list'
 import { num, personName } from '../format'
 import { PARTY_NAMES } from '../parties'
 import { css, usePalette } from '../theme/theme'
 import { getMotion } from '../state/motion'
-import { leaderCss, partyCss, stepRgb } from '../views/encoding'
-import { pairDoubtNote, pairDoubtTail } from '../derive/pairNote'
+import { leaderCss, partyCss } from '../views/encoding'
+import { pairDoubtNote, type PairDoubt } from '../derive/pairNote'
 import { midlineInk } from '../derive/midline'
 import { InfoButton } from './InfoButton'
-import { fpChangeLine } from './swing/fpChange'
+import { fpChangeItems } from './swing/fpChange'
+import { onFill } from './map/ink'
 import { useFpBaseline } from './swing/useFpBaseline'
 import { ProfileSection } from './ProfileSection'
 import { FORECAST_BASE, forecastHref, seatLabel } from './explore/forecastLink'
@@ -30,8 +34,8 @@ interface Props {
   closing?: boolean
   /** 'full' plays the slide and fades; 'reduced' shows and hides at once (the CSS keys on this, not on the media query, so ?motion=1 and ?motion=0 agree with the JS). */
   motion?: 'full' | 'reduced'
-  /** Labor's swing line, already through swingShown and swingLine (null hides it, VE-98). */
-  swing?: string | null
+  /** The seat's 2022 facts, for the swing or new-contest row (VE-325: drawn from figures, no longer a sentence from App). */
+  district?: DistrictStatic
   /** The seat's margin at every tick of the night, for the panel-width line. */
   night?: Night | null
   /** Informal votes as a share, when the source carries it. */
@@ -45,6 +49,8 @@ interface Props {
   onPickPlace?: (id: number) => void
   /** VE-226 (finding 13): a replay-only line for a seat the replay has no figures for (Narracan in 2022). */
   note?: string | null
+  /** VE-328: the colour on screen when the panel opened; under Changing hands ('gains') the panel adds the change line under the chip. */
+  colour?: Colour
 }
 
 export interface Night {
@@ -92,7 +98,7 @@ export function usePresence(open: boolean, motion: 'full' | 'reduced', instant =
  * The panel as the app mounts it: stays on screen for its leave animation (the last seat's figures, not a blank), and
  * hands keyboard focus back at once so the seats rail can restore it to the row that opened the panel.
  */
-export function DistrictPanelHost({ seat, candidates, onClose, swing, night, informal, turnout, handoff = false, places, onPickPlace, note = null }: { seat: Seat | null; candidates: CandidateAttributes[] | null; onClose: () => void; swing?: string | null; night?: Night | null; informal?: number | null; turnout?: boolean; handoff?: boolean; places?: { id: number; name: string }[] | null; onPickPlace?: (id: number) => void; note?: string | null }) {
+export function DistrictPanelHost({ seat, candidates, onClose, district, night, informal, turnout, handoff = false, places, onPickPlace, note = null, colour }: { colour?: Colour; seat: Seat | null; candidates: CandidateAttributes[] | null; onClose: () => void; district?: DistrictStatic; night?: Night | null; informal?: number | null; turnout?: boolean; handoff?: boolean; places?: { id: number; name: string }[] | null; onPickPlace?: (id: number) => void; note?: string | null }) {
   const [shown, setShown] = useState<{ seat: Seat; candidates: CandidateAttributes[] | null } | null>(null)
   if (seat && (shown?.seat !== seat || shown.candidates !== candidates)) setShown({ seat, candidates })
   const motion = currentMotion()
@@ -110,38 +116,25 @@ export function DistrictPanelHost({ seat, candidates, onClose, swing, night, inf
     setSwap(present && handoff)
   }
   if (!present || !shown) return null
-  return <DistrictPanel {...shown} onClose={onClose} closing={closing} motion={motion} swing={swing} night={night} informal={informal} turnout={turnout} handoff={swap} places={places} onPickPlace={onPickPlace} note={note} />
+  return <DistrictPanel {...shown} onClose={onClose} closing={closing} motion={motion} district={district} night={night} informal={informal} turnout={turnout} handoff={swap} places={places} onPickPlace={onPickPlace} note={note} colour={colour} />
 }
 
-const STATE_TEXT: Record<Seat['state'], string> = { none: 'No figures yet', leading: 'leading', firm: 'certain lead', won: 'won (VEC declared)' }
-
-function Gauge({ label, value, parts, marker }: { label: string; value: string; parts: { pct: number; colour: string }[]; marker?: number }) {
-  return (
-    <div className="gauge">
-      <div className="gauge__head"><span>{label}</span><b>{value}</b></div>
-      <div className="gauge__bar">
-        {parts.map((p, i) => (
-          <span key={i} style={{ width: `${Math.max(0, Math.min(100, p.pct))}%`, background: p.colour }} />
-        ))}
-        {marker !== undefined && <span className="gauge__mark" style={{ left: `${marker}%` }} />}
-      </div>
-    </div>
-  )
-}
-
-/** One side of the two-candidate count: name, party, share and (when the feed has them) votes. */
-function Side({ name, party, pct, votes, end }: { name: string; party: string; pct: number; votes: number | null; end?: boolean }) {
+/** One side of the two-candidate count: candidate name (when the source has candidates), party code, share and votes. */
+function Side({ name, party, pct, votes, end }: { name: string | null; party: PartyBucket | null; pct: number; votes: number | null; end?: boolean }) {
   return (
     <div className={end ? 'tc__side tc__side--end' : 'tc__side'}>
-      <b className="tc__name">{name}</b>
-      <span className="tc__party">{party}</span>
+      {name && <b className="tc__name">{name}</b>}
+      <span className="tc__party">{party ? <Code p={party} /> : 'Other'}</span>
       <span className="tc__pct">{pct.toFixed(1)}%</span>
       {votes !== null && <span className="tc__votes">{num.format(votes)} votes</span>}
     </div>
   )
 }
 
-/** The ABC-style seat card head: both candidates either end of one bar with the 50% tick. Leader strong, the other tinted. */
+/**
+ * The ABC-style seat card head: both candidates either end of one bar with the 50% tick. VE-325: no "After preferences"
+ * heading (the bar implies it) and party codes in colour; how many votes it rests on moved to More about the count.
+ */
 function TwoCandidate({ seat: s, candidates }: { seat: Seat; candidates: CandidateAttributes[] | null }) {
   const pal = usePalette()
   const tcp = s.tcp!
@@ -152,23 +145,130 @@ function TwoCandidate({ seat: s, candidates }: { seat: Seat; candidates: Candida
   const pctB = 100 - tcp.pctA
   // VE-284: the 50% line sits on the leader's fill, so its ink follows that colour.
   const midInk = tcp.pctA >= 50 || !tcp.b ? midlineInk(pal.party[tcp.a]) : midlineInk(pal.party[tcp.b])
-  // VE-139: the final-two votes cover fewer booths than first preferences, so say how many votes this bar is built on.
-  const formal = (candidates ?? []).reduce((n, c) => n + (c.fp_votes ?? 0), 0)
-  const basis = tcpBasisLine((ca?.tcp_votes ?? 0) + (cb?.tcp_votes ?? 0), formal)
   return (
     <div className="tc" data-testid="panel-tcp">
-      <h3 className="panel__h">After preferences</h3>
       <div className="tc__row">
-        <Side name={ca ? personName(ca.candidate_name) : PARTY_NAMES[tcp.a]} party={PARTY_NAMES[tcp.a]} pct={tcp.pctA} votes={ca?.tcp_votes ?? null} />
-        <Side name={cb ? personName(cb.candidate_name) : tcp.b ? PARTY_NAMES[tcp.b] : 'Other party'} party={tcp.b ? PARTY_NAMES[tcp.b] : 'Other party'} pct={pctB} votes={cb?.tcp_votes ?? null} end />
+        <Side name={ca ? personName(ca.candidate_name) : null} party={tcp.a} pct={tcp.pctA} votes={ca?.tcp_votes ?? null} />
+        <Side name={cb ? personName(cb.candidate_name) : null} party={tcp.b} pct={pctB} votes={cb?.tcp_votes ?? null} end />
       </div>
       <div className="tc__bar" role="img" aria-label={`Two-candidate count: ${tcp.pctA.toFixed(1)}% to ${pctB.toFixed(1)}%, tick at 50%`}>
         <span style={{ width: `${tcp.pctA}%`, background: partyCss(tcp.a, pal) }} />
         <span style={{ width: `${pctB}%`, background: tcp.b ? partyCss(tcp.b, pal) : 'var(--color-border-strong)' }} />
         <span className="gauge__mark tc__mid" data-ink={midInk} style={{ left: '50%' }} />
       </div>
-      {basis && <p className="tc__votes tc__basis" style={{ margin: 0 }} data-testid="panel-tcp-basis">{basis}</p>}
     </div>
+  )
+}
+
+/** A party code (LAB, LIB, ON) in its party's colour: Simon's short names for the top of the panel and its folded facts. */
+function Code({ p }: { p: PartyBucket }) {
+  const pal = usePalette()
+  return (
+    <b className="pcode" style={{ color: css(pal.party[p]) }}>
+      {SHORT[p]}
+    </b>
+  )
+}
+
+/** A thin bar for a share, 0 to 1, in place of a sentence. */
+function Meter({ share }: { share: number }) {
+  return (
+    <span className="more__meter" aria-hidden>
+      <span style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }} />
+    </span>
+  )
+}
+
+/**
+ * VE-325: the facts that used to be sentences under the bar, folded behind one button and drawn as short labelled rows:
+ * counted, still to count, the lead, preferences counted, first-preference change, swing or new contest, and the 2022 holder.
+ * Always in the DOM (hidden while closed) so screen readers and the specs can reach it.
+ */
+function MoreAboutCount({ seat: s, district, candidates, turnout }: { seat: Seat; district: DistrictStatic | undefined; candidates: CandidateAttributes[]; turnout: boolean }) {
+  const [open, setOpen] = useState(false)
+  const fpBase = useFpBaseline()
+  const items = fpChangeItems(s, fpBase?.get(s.id))
+  const formal = candidates.reduce((n, c) => n + (c.fp_votes ?? 0), 0)
+  const pairVotes = (p: PartyBucket | null | undefined) => (p ? candidates.find((c) => c.party === p && (c.tcp_votes ?? 0) > 0)?.tcp_votes ?? null : null)
+  const va = pairVotes(s.tcp?.a)
+  const vb = pairVotes(s.tcp?.b)
+  const lead = leadFact(s, va !== null && vb !== null ? { a: va, b: vb } : null, formal || null)
+  const prefs = s.tcp && !s.tcpWithheld ? prefsFact((va ?? 0) + (vb ?? 0), formal) : null
+  const swing = swingFact(s, district)
+  const doubt = pairDoubtNote(s)
+  const since = s.baseNote || '2022'
+  const left = s.state === 'won' || s.stillToCount === null ? null : votesRounded(s.stillToCount)
+  return (
+    <section className="more" data-testid="panel-more">
+      <button type="button" className="more__toggle" aria-expanded={open} aria-controls={`more-${s.id}`} onClick={() => setOpen((o) => !o)}>
+        More about the count
+      </button>
+      <dl className="more__rows" id={`more-${s.id}`} hidden={!open}>
+        {s.pct !== null && (
+          <div className="more__row">
+            <dt>{turnout ? 'Turnout' : 'Counted'}</dt>
+            <dd data-testid="panel-gauge"><Meter share={s.pct / 100} />{Math.round(s.pct)}%</dd>
+          </div>
+        )}
+        {left !== null && left > 0 && (
+          <div className="more__row">
+            <dt>Still to count</dt>
+            <dd data-testid="panel-left">about {num.format(left)} votes</dd>
+          </div>
+        )}
+        {lead && (
+          <div className="more__row">
+            <dt>{lead.kind === 'projected' ? 'Projected lead' : 'Lead counted'}</dt>
+            <dd data-testid="panel-margin">
+              <Code p={lead.party} />{' '}
+              {lead.kind === 'projected'
+                ? lead.votes === 0 ? 'under 100' : `about ${num.format(lead.votes)}`
+                : lead.votes <= 0 ? 'level' : `${num.format(lead.votes)}${lead.of === null ? '' : ` of ${num.format(lead.of)}`} votes`}
+            </dd>
+          </div>
+        )}
+        {prefs && (
+          <div className="more__row">
+            <dt>Preferences counted</dt>
+            <dd data-testid="panel-tcp-basis"><Meter share={prefs.share} />{num.format(prefs.counted)} of {num.format(prefs.of)}</dd>
+          </div>
+        )}
+        {doubt && (
+          <div className="more__row">
+            <dt>Final two</dt>
+            <dd data-testid="panel-pair-note">VEC counting <Code p={doubt.a} /> v <Code p={doubt.b} />, may differ</dd>
+          </div>
+        )}
+        {items.length > 0 && (
+          <div className="more__row">
+            <dt>First preferences since {since}</dt>
+            <dd data-testid="panel-fpchange" className="more__moves">
+              {items.map((i) => (
+                <span key={i.party ?? 'others'}>
+                  <Code p={i.party ?? 'OTH'} /> {i.fresh ? `new ${i.share.toFixed(1)}%` : signedPts(i.change ?? 0)}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+        {swing && (
+          <div className="more__row">
+            <dt>{swing.kind === 'swing' ? `Swing since ${since}` : 'New contest'}</dt>
+            <dd data-testid="panel-swing">
+              {swing.kind === 'swing' ? (
+                Math.round(Math.abs(swing.labor) * 10) === 0 ? 'None' : <><Code p="ALP" /> {signedPts(swing.labor)}</>
+              ) : (
+                <><Code p={swing.now[0]} /> v <Code p={swing.now[1]} />, was <Code p={swing.then[0]} /> v <Code p={swing.then[1]} /></>
+              )}
+            </dd>
+          </div>
+        )}
+        <div className="more__row">
+          <dt>{s.base ? `Held in ${since}` : 'Seat'}</dt>
+          <dd data-testid="panel-held">{s.base ? <Code p={s.base} /> : 'New seat'}</dd>
+        </div>
+      </dl>
+    </section>
   )
 }
 
@@ -177,13 +277,14 @@ const NIGHT_H = 56
 const NIGHT_RANGE = 30
 
 /** The rail's count pulse at panel width: the dashed line is the 2022 holder's level; above it the holder is ahead. */
-function NightLine({ seat: s, night }: { seat: Seat; night: Night }) {
+function NightLine({ seat: s, night, doubt }: { seat: Seat; night: Night; doubt: PairDoubt | null }) {
   const pal = usePalette()
   const d = sparkPath(night.series, night.total, NIGHT_W, NIGHT_H, NIGHT_RANGE)
-  const sides = nightSides(s.base ? PARTY_NAMES[s.base] : null)
+  // VE-324: with the VEC's pair in doubt the line is that pair's margin, so it is named as such.
+  const sides = nightLabels({ holder: s.base ? PARTY_NAMES[s.base] : null, pair: doubt ? { a: PARTY_NAMES[doubt.a], b: PARTY_NAMES[doubt.b] } : null })
   return (
     <figure className="night" data-testid="panel-night">
-      <h3 className="panel__h">Lead through the night</h3>
+      <h3 className="panel__h">{sides.heading}</h3>
       <div className="night__plot">
         {/* The axis in words: the dashed middle is level, above it the 2022 holder leads (VE-129, FB-145). */}
         <span className="night__axis" aria-hidden><span>{sides.above}</span><span>{sides.below}</span></span>
@@ -198,7 +299,7 @@ function NightLine({ seat: s, night }: { seat: Seat; night: Night }) {
 }
 
 /** The selected district: who is ahead, how far counted, the 2CP split and first preferences. */
-export function DistrictPanel({ seat: s, candidates, onClose, closing = false, motion = 'full', swing = null, night = null, informal = null, turnout = false, handoff = false, places = null, onPickPlace, note = null }: Props) {
+export function DistrictPanel({ seat: s, candidates, onClose, closing = false, motion = 'full', district, night = null, informal = null, turnout = false, handoff = false, places = null, onPickPlace, note = null, colour }: Props) {
   const pal = usePalette()
   const root = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -250,16 +351,11 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
   const fpTop = Math.max(1, ...fpRows.map((r) => r.pct ?? 0))
   // VE-254 (F3): with party bars only, say why the leader (one candidate) can sit below a group's total.
   const fpNote = fpCands.length ? null : bucketLeadNote(s.leader, fpRows)
-  // VE-226 (finding 4): the two candidates' votes after preferences, so the lead line can say how much of the count it rests on.
-  const pairVotes = (p: PartyBucket | null | undefined) => (p ? fpCands.find((c) => c.party === p && (c.tcp_votes ?? 0) > 0)?.tcp_votes ?? null : null)
-  const va = pairVotes(s.tcp?.a)
-  const vb = pairVotes(s.tcp?.b)
-  const leadLine = panelLeadLine(s, va !== null && vb !== null ? { a: va, b: vb } : null, fpCands.length ? fpCands.reduce((n, c) => n + (c.fp_votes ?? 0), 0) : null)
-  const doubtNote = pairDoubtNote(s)
+  // VE-325: the card's chip, so the hover card and the panel always say the same.
+  const chip = s.leader ? seatChip(s) : null
   const hasNight = !!night && night.series.some((v) => v !== null)
-  // VE-234: first-preference change leads the swing section; it exists in every seat, the two-candidate swing only in some.
-  const fpBase = useFpBaseline()
-  const fpChange = fpChangeLine(s, fpBase)
+  // VE-324: the night line names the VEC's counted pair when the leader is outside it (ADR 0041).
+  const doubt = pairDoubtNote(s)
   return (
     <aside ref={root} className="panel" aria-label={`${s.name} district`} data-testid="district-panel" data-motion={motion} data-state={closing ? 'closing' : 'open'} data-handoff={handoff || undefined}>
       <button type="button" className="panel__grip" data-testid="panel-grip" aria-expanded={sheet.detent !== 'peek'} aria-label={sheetGrows(sheet) ? 'Show more' : 'Show less'} onClick={sheet.step} {...sheet.zone} />
@@ -269,7 +365,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         <span className="panel__tools">
           {hasNight && (
             <InfoButton label="About the night line">
-              <p>The line shows how far ahead each side was through the night. On the dashed line they are level. Above it the 2022 holder leads; below it they trail.</p>
+              <p>{doubt ? "The line shows how far ahead each side of the VEC's counted pair was through the night. It breaks where the VEC changed the pair. On the dashed line they are level." : 'The line shows how far ahead each side was through the night. On the dashed line they are level. Above it the 2022 holder leads; below it they trail.'}</p>
             </InfoButton>
           )}
           <button type="button" className="icon-btn" aria-label="Close district panel" onClick={onClose}>
@@ -278,18 +374,31 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         </span>
       </div>
       <div className="panel__body" key={s.id}>
+      {/* VE-325 (Simon's option C): the answer first, as the seat card says it (same chip), then the two-candidate bar. */}
       <div className="panel__status" data-sheet-peek>
-        <p className="panel__lead">
-          <span className="sq" style={{ background: leaderCss(s, pal) }} />
-          {s.leader ? (resultWords(s) ?? `${PARTY_NAMES[s.leader]} ${STATE_TEXT[s.state]}`) : STATE_TEXT.none}
-          {gainShown(s) && <span className="flag">{turnout || s.state === 'won' ? 'Changed hands' : 'Changing hands'}</span>}
+        <p className="panel__lead" data-testid="panel-chiprow" data-leader={s.leader ? PARTY_NAMES[s.leader] : undefined}>
+          {chip ? (
+            <>
+              <span className={`seatcard__chip panel__chip${chip.party ? '' : ' seatcard__chip--doubt'}`} data-testid="panel-chip" style={chip.party ? { background: css(pal.party[chip.party]), color: onFill(pal.party[chip.party]) } : undefined}>
+                {chip.text}
+              </span>
+              {/* In doubt says how sure, not who: the leader stays in view beside it. */}
+              {!chip.party && s.leader && (
+                <span className="panel__ahead" data-testid="panel-ahead">
+                  <Code p={s.leader} /> ahead
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="panel__muted">No figures yet</span>
+          )}
+          {s.pct !== null && (
+            <span className="panel__counted" data-testid="panel-counted">
+              <b>{s.pct.toFixed(1)}%</b> {turnout ? 'turnout' : 'counted'}
+            </span>
+          )}
         </p>
-        <p className="panel__held" data-testid="panel-held">{heldLine(s.base ? PARTY_NAMES[s.base] : null, s.baseNote)}</p>
-        {doubtNote && (
-          <p className="panel__note panel__pairnote" data-testid="panel-pair-note">
-            VEC counting <b style={{ color: css(stepRgb(doubtNote.a, 2, pal)) }}>{PARTY_NAMES[doubtNote.a]}</b> v <b style={{ color: css(stepRgb(doubtNote.b, 2, pal)) }}>{PARTY_NAMES[doubtNote.b]}</b>. <b style={{ color: css(stepRgb(doubtNote.outsider, 2, pal)) }}>{PARTY_NAMES[doubtNote.outsider]}</b>{pairDoubtTail(doubtNote)}
-          </p>
-        )}
+        {colour === 'gains' && s.leader && <ChangeLine change={changeWords(s)} />}
       </div>
       {note && <p className="panel__note" data-testid="panel-replay-note">{note}</p>}
       {s.tcpWithheld ? (
@@ -299,14 +408,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
       ) : s.leader ? (
         <p className="panel__note" data-testid="panel-tcp">Two-candidate count not in yet</p>
       ) : null}
-      {leadLine && (
-        <p className="panel__line" data-testid="panel-margin">
-          {leadLine}
-        </p>
-      )}
-      {fpChange && <p className="panel__line" data-testid="panel-fpchange">{fpChange}</p>}
-      {swing && <p className="panel__line" data-testid="panel-swing">{swing}</p>}
-      <Gauge label={turnout ? 'Turnout' : 'Counted'} value={s.pct === null ? '-' : `${Math.round(s.pct)}%`} parts={[{ pct: s.pct ?? 0, colour: 'var(--color-text-subtle)' }]} />
+      <MoreAboutCount seat={s} district={district} candidates={fpCands} turnout={turnout} />
       {fpRows.length > 0 && (
         <section className="panel__fp" data-testid="panel-fp" aria-label="First preferences">
           <h3 className="panel__h">{fpDisclosureLabel(fpCands.length)}</h3>
@@ -332,7 +434,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
           {fpNote && <p className="panel__fpnote" data-testid="panel-fp-note">{fpNote}</p>}
         </section>
       )}
-      {hasNight && night && <NightLine seat={s} night={night} />}
+      {hasNight && night && <NightLine seat={s} night={night} doubt={doubt} />}
       {places && places.length > 0 && onPickPlace && (
         <section className="panel__places" data-testid="seat-places" aria-label={`Polling places in ${s.name}`}>
           <h3 className="panel__h">Polling places in {s.name}</h3>

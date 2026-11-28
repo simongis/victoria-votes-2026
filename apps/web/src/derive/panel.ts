@@ -72,3 +72,15 @@ export function bucketLeadNote(leader: PartyBucket | null, rows: readonly { part
   const who = groups.join(' and ')
   return `The ${PARTY_NAMES[leader]} candidate has the most votes of any single candidate. ${who} ${groups.length > 1 ? 'each add' : 'add'} their candidates together.`
 }
+
+/**
+ * VE-324: the night line's heading and axis words. A normal seat reads in its 2022 holder's name. When the VEC's counted pair
+ * is in doubt (the leader on first preferences may be outside it, ADR 0041) the line is still that pair's margin, so it says
+ * so and names each side for who is ahead in the pair; "Labor behind" would read as a verdict on the seat.
+ */
+export function nightLabels(o: { holder: string | null; pair: { a: string; b: string } | null }): { heading: string; above: string; below: string } {
+  if (!o.pair) return { heading: 'Lead through the night', ...nightSides(o.holder) }
+  const { a, b } = o.pair
+  const [up, down] = o.holder === b ? [b, a] : [a, b]
+  return { heading: `VEC's count: ${a} v ${b}`, above: `${up} ahead`, below: `${down} ahead` }
+}

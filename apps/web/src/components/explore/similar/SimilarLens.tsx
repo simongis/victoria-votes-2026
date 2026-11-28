@@ -24,6 +24,8 @@ import { locateSeat, type GeoLike } from './locate'
 import { hexView, mapView, type Item, type View } from '../stageGeom'
 import { VIC_OUTLINE_PATH, VIC_OUTLINE_VIEWBOX } from '../../map/vicOutline'
 import { frameFor, tweenFrame, type Frame } from './framing'
+import { useStageZoom } from '../useStageZoom'
+import { LensZoom } from '../LensZoom'
 import { NEAREST, SIMILAR_CREDIT, awayLine, bandOf, kmBetween, nearest, rankOf, rowLabel } from './similarity'
 import { T, clearOverlays, drawGen, makeOverlays, paintLeaders, setHot, type Overlays, type ThreadView } from './threads'
 
@@ -323,6 +325,22 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
     () => [...seats.values()].filter((s) => nearest(s.id).length > 0).sort((a, b) => a.name.localeCompare(b.name, 'en-AU')),
     [seats],
   )
+  // VE-327: the Map also zooms and pans by hand, as the main map does. It moves the same frame as the pick framing above
+  // (so the threads, badges and blurs follow, via measure), and a new pick frames its six again.
+  const putFrame = (f: Frame) => {
+    stopTween.current?.()
+    frameRef.current = f
+    for (const el of [baseRef.current, glowRef.current, topRef.current]) el?.setAttribute('viewBox', f.join(' '))
+    measureRef.current?.()
+  }
+  const zoom = useStageZoom({
+    stage: stageRef,
+    svg: () => baseRef.current,
+    base: shown === 'map' && view ? view.vb : null,
+    unit: tier?.tick ?? 1,
+    own: { current: () => frameRef.current ?? view?.vb ?? [0, 0, 1, 1], apply: putFrame },
+  })
+
   const kmTo = (id: number): number | null => {
     const a = mapV?.items.find((it) => it.id === picked)
     const b = mapV?.items.find((it) => it.id === id)
@@ -423,6 +441,7 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
                   {zoomedOut ? 'Zoom to these seats' : 'All of Victoria'}
                 </button>
               )}
+              {shown === 'map' && <LensZoom zoom={zoom} />}
               <p className="similar__hover" aria-hidden="true" data-testid="similar-hover">{hoverText}</p>
               {me && (
                 <ul className="similar__legend" aria-hidden="true" data-testid="similar-legend">

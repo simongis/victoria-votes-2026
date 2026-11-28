@@ -42,12 +42,12 @@ import { findPlace, outsideOf, placeInput, placesInSeat } from './components/boo
 import { CountNotes, ReadingKey, TopBand } from './components/TopBand'
 import { createSource } from './data'
 import { autoStartTour } from './tour'
-import { countedScale, seatPaint, swingShown, trustReady, type SeatPaint } from './derive/colour'
+import { countedScale, seatPaint, trustReady, type SeatPaint } from './derive/colour'
 import { isFinal } from './derive/turnout'
-import { replayNote, swingLine } from './derive/panel'
-import { swingGapLine } from './derive/swingNote'
+import { replayNote } from './derive/panel'
 import { flippedIds } from './derive/flips'
 import { GAINS_FROM_COUNTED_PCT, gainsAvailable, netChange, shownGains } from './derive/gains'
+import { changeCounts } from './derive/changeWords'
 import { PARTY_NAMES } from './parties'
 import { gainShown, type RailFilter } from './derive/list'
 import { aboutVotes, stillToCountTotal, SEATS, blankSeat, headlineOf, seatsFromRows, statsOf, tallyOf, type Seat } from './derive/seats'
@@ -55,7 +55,7 @@ import { notLiveMarker, staleLine, statusView } from './derive/status'
 import { nightWords } from './derive/nightWords'
 import { HEADLINE_MIN_PCT } from './derive/headline'
 import { DOUBT, inFocus, withFocus, withStatus, type Focus, type Picks } from './derive/focus'
-import { pulseSeries } from './derive/pulse'
+import { onlyCurrentPair, pairKeys, pulseSeries } from './derive/pulse'
 import { useBoothFlash } from './components/booths/flash'
 import { clockLabel } from './format'
 import { getMotion, useMotion } from './state/motion'
@@ -303,6 +303,7 @@ export function App() {
   const boothFlash = useBoothFlash({ idx, at: tick?.snapshotAt ?? 0, data: placesOn && boothLoad.status === 'ready' ? boothLoad.data : null, reduced: fx.reduced })
   // Each seat's margin at every tick of the night, for the rail's count-pulse lines.
   const pulse = useMemo(() => pulseSeries(seatsAt), [seatsAt])
+  const pairsAt = useMemo(() => pairKeys(seatsAt), [seatsAt])
   // VE-276: tick times give the multiples seat trend its hour marks; memoised so the store's identity check holds.
   const tickTimes = useMemo(() => ticks.map((t) => t.snapshotAt), [ticks])
   useEffect(() => setNight({ series: pulse, shownIdx: idx, total: ticks.length, times: tickTimes }), [pulse, idx, ticks.length, tickTimes])
@@ -565,6 +566,8 @@ export function App() {
   }, [panelLens, seats, statics, partySummaryLine, likeLine, pulse, idx, ticks.length, allWon, timeline?.enrolment])
   // Gains (VE-156): the net change per party and the cards, from the one shown-gain predicate (derive/gains.ts), so the key, the stage and the cards agree.
   const nets = useMemo(() => netChange(seats.values()), [seats])
+  // VE-326: the Changing hands key counts each state with the same rule the map paints by.
+  const changeTally = useMemo(() => changeCounts(seats.values()), [seats])
   const gainsPanel = useMemo(() => {
     if (view.colour !== 'gains' || placesOn || lensOpen) return null
     const n = shownGains(seats.values()).length
@@ -706,10 +709,10 @@ export function App() {
               <main ref={panesRef} className={`panes${fade ? ` panes--fade-${fade}` : ''}`}>
                 {/* Both shapes fill the one stage and only the chosen one shows, so a morph is the same rect to the same rect. */}
                 <section className="pane pane--map" aria-label="Map" data-active={view.shape === 'map'} data-leaving={leaving === 'map'}>
-                  <MapPane apiRef={mapApi} districts={statics.districts} seats={seats} paints={placesOn ? quietPaints : paints} certainty={view.colour === 'certainty' && !placesOn} selected={view.selected} pop={pop} onSelect={select} ring={ringId} dots={placesOn ? (dots ?? []) : null} flash={boothFlash} onPickBooth={pickDot} pickedBooth={boothPanel ? view.booth : null} railOpen={railOpen && !lensOpen} rest={view.shape === 'map' && !placesOn && !lensOpen} />
+                  <MapPane apiRef={mapApi} districts={statics.districts} seats={seats} paints={placesOn ? quietPaints : paints} certainty={view.colour === 'certainty' && !placesOn} selected={view.selected} pop={pop} onSelect={select} ring={ringId} dots={placesOn ? (dots ?? []) : null} flash={boothFlash} onPickBooth={pickDot} pickedBooth={boothPanel ? view.booth : null} railOpen={railOpen && !lensOpen} rest={view.shape === 'map' && !placesOn && !lensOpen} colour={view.colour} seatCards={!lensOpen} />
                 </section>
                 <section className="pane pane--seats" aria-label="Hex" data-active={view.shape === 'hex'} data-leaving={leaving === 'hex'}>
-                  <SeatsPane seatHexes={statics.seatHexes} seats={seats} paints={paints} colour={view.colour} certainty={view.colour === 'certainty'} selected={view.selected} pop={pop} onSelect={select} ring={ringId} />
+                  <SeatsPane seatHexes={statics.seatHexes} seats={seats} paints={paints} colour={view.colour} certainty={view.colour === 'certainty'} selected={view.selected} pop={pop} onSelect={select} ring={ringId} seatCards={!lensOpen} />
                 </section>
                 {geometry && (
                   <TransitionOverlay
@@ -750,7 +753,7 @@ export function App() {
                   // A party tapped in the Gains key does not carry over to a later visit.
                   setGainsParty(null)
                 }}
-                gains={{ nets, party: gainsParty, onParty: setGainsParty }}
+                gains={{ nets, party: gainsParty, onParty: setGainsParty, counts: changeTally }}
                 declared={allWon}
                 noFaint={noFaint}
                 tooEarly={view.colour === 'trust' && [...paints.values()].some((p) => p.hatch)}
@@ -812,17 +815,18 @@ export function App() {
             <DistrictPanelHost
               seat={boothPanel ? null : selectedSeat}
               handoff={panelHandoff}
+              colour={view.colour}
               places={seatPlaces}
               onPickPlace={openPlace}
               candidates={candKey ? cands.get(candKey) ?? null : null}
               onClose={() => select(null)}
               turnout={allWon}
               note={selectedSeat ? replayNote(sv.dataLabel, statics.districtById.get(selectedSeat.id)?.base_source) : null}
-              // VE-224: no swing says why when the contest changed or the pair looks wrong; too early keeps no line.
-              swing={selectedSeat ? swingLine(swingShown(selectedSeat, statics.districtById.get(selectedSeat.id)), selectedSeat.baseNote) ?? swingGapLine(selectedSeat, statics.districtById.get(selectedSeat.id)) : null}
+              // VE-325: the panel draws the swing or new contest from the seat's 2022 facts.
+              district={selectedSeat ? statics.districtById.get(selectedSeat.id) : undefined}
               night={
                 selectedSeat && ticks.length > 0
-                  ? { series: (pulse.get(selectedSeat.id) ?? []).slice(0, idx + 1), total: ticks.length, startLabel: label(ticks[0]!.snapshotAt), endLabel: label(ticks[ticks.length - 1]!.snapshotAt) }
+                  ? { series: onlyCurrentPair((pulse.get(selectedSeat.id) ?? []).slice(0, idx + 1), pairsAt.get(selectedSeat.id) ?? [], idx), total: ticks.length, startLabel: label(ticks[0]!.snapshotAt), endLabel: label(ticks[ticks.length - 1]!.snapshotAt) }
                   : null
               }
             />

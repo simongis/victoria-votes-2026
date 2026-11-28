@@ -45,15 +45,12 @@ export function hexLabel(s: Seat, colour: Colour, st: DistrictStatic | undefined
 }
 
 /**
- * How long a hover waits before its label shows (VE-120). A short delay stops the label flickering as the pointer
- * crosses the hexes on its way elsewhere. 150 to 300 ms is the usual tooltip band (UNVERIFIED: the figure follows common
- * tooltip guidance, not a single cited source).
+ * How long a hover waits before its label shows (VE-120). VE-321 (Simon, 29 Nov): the seat card covers part of the map,
+ * so it waits 450 ms, letting the viewer see the map first, and there is no instant follow from one seat to the next:
+ * each seat waits its own delay. Keyboard focus shows at once.
  */
-export const SHOW_DELAY_MS = 200
-/** A label that went away this recently is followed by the next at once, so sweeping across neighbours feels live. */
-export const GRACE_MS = 400
+export const SHOW_DELAY_MS = 450
 
-export function labelDelay({ keyboard, now, lastShownAt }: { keyboard: boolean; now: number; lastShownAt: number }): number {
-  if (keyboard) return 0
-  return now - lastShownAt < GRACE_MS ? 0 : SHOW_DELAY_MS
+export function labelDelay({ keyboard }: { keyboard: boolean }): number {
+  return keyboard ? 0 : SHOW_DELAY_MS
 }

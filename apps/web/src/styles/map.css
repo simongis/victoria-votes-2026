@@ -3,7 +3,7 @@
    above + and - (components/map/map.css), so this one never shows there. */
 .map-whole { display: none; }
 @media (max-width: 1023px) {
-  .map-container[data-zoomed="true"] .map-whole {
+  .map-container[data-zoomed="true"] .map-whole, .lens-zoomctl[data-zoomed="true"] .map-whole {
     position: absolute;
     top: 60px;
     left: var(--space-2);

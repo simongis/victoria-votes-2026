@@ -6,7 +6,8 @@
 import type { DistrictStatic, PartyBucket } from '@vic26/schema'
 import { leaderRgb, leadStep, seatRgb, stepRgb, type Rgb } from '../views/encoding'
 import type { Palette } from '../theme/theme'
-import { GAINS_KEEP, gainShown, keptGain } from './gains'
+import { GAINS_KEEP } from './gains'
+import { changeState } from './changeWords'
 import { swingOf } from './list'
 import type { Colour } from '../state/view'
 import type { Seat } from './seats'
@@ -297,9 +298,11 @@ export interface SeatPaint {
   empty?: true
   /** Gains only (VE-156): a seat that changed hands and is kept by the tapped party. Drawn lifted, with a heavier edge, above every other seat. Left out otherwise. */
   gain?: true
+  /** Changing hands only (VE-326): another party is ahead but not settled. The 2022 holder, whose colour draws the dashed edge. Left out otherwise. */
+  dash?: PartyBucket
 }
 
-/** An unchanged seat under Gains: its holder's colour kept at GAINS_KEEP over the paper, so it still says who holds it but sits behind the changed seats. */
+/** Changing hands (VE-326): a party's colour kept at GAINS_KEEP over the paper, the pale fill of a seat another party leads but has not settled. */
 export function gainsTintRgb(p: PartyBucket, pal: Palette): Rgb {
   return [0, 1, 2].map((i) => Math.round(pal.paper[i]! + (pal.party[p][i]! - pal.paper[i]!) * GAINS_KEEP)) as Rgb
 }
@@ -313,16 +316,23 @@ export function seatPaint(s: Seat | undefined, st: DistrictStatic | undefined, c
   let band: Band = 2
   let hatch = false
   let gain = false
+  let dash: PartyBucket | undefined
   if (colour === 'gains') {
-    // VE-156: a changed seat keeps the Leader steps (a lead not yet won stays lighter); every other seat, and a changed seat the tapped party did not gain, is a light tint of its holder, not grey.
-    if (s?.leader && keptGain(s, gainsParty)) {
-      // Firm or won: full colour. An early lead or a likely one: the Likely step, never the faint Early step, so a changed seat stands out all night (the cards say "leads").
+    // VE-326 (Simon, 29 Nov): change only. Changed hands keeps the Leader steps of the new party, lifted with the dark edge;
+    // another party ahead but not settled is a pale tint of that leader with a dashed edge in the holder's colour; a seat
+    // its 2022 holder leads is the quiet neutral grey. With a party tapped, only that party's changed and ahead seats keep
+    // their colour. changeState is the one rule, shared with the key's counts and the change words.
+    const state = changeState(s)
+    const kept = gainsParty === null || s?.leader === gainsParty
+    if (s?.leader && state === 'changed' && kept) {
+      // Firm or won: full colour. A Likely lead: the Likely step, never the faint Early step, so a changed seat stands out all night (the cards say "leads").
       rgb = leadStep(s) === 2 ? leaderRgb(s, pal) : stepRgb(s.leader, 1, pal)
       gain = true
+    } else if (s?.leader && state === 'ahead' && kept) {
+      rgb = gainsTintRgb(s.leader, pal)
+      dash = s.base ?? undefined
     } else {
-      // VE-166 (FB-193): a changed seat still below the bar (gainShown) is its holder's tint, so the early leader is not given away.
-      // A seat that passes the bar but is outside the tapped party keeps today's tint by its leader.
-      rgb = s?.leader ? gainsTintRgb(s.changing && !gainShown(s) ? s.base ?? s.leader : s.leader, pal) : pal.noResult
+      rgb = pal.noResult
     }
   } else if (colour === 'trust' && s?.leader) {
     // Too early only when a swing could exist later: no 2CP yet, or a comparable pairing. A changed pairing never will, so it stays grey.
@@ -346,5 +356,5 @@ export function seatPaint(s: Seat | undefined, st: DistrictStatic | undefined, c
   // VE-254 (F2): paler than the flat no-result grey, and striped by the views.
   const empty = colour === 'lvc' ? !s?.tcp : !s?.leader && (colour === 'leader' || colour === 'gains')
   if (empty) rgb = fade(pal.noResult, EMPTY_ALPHA, pal.paper)
-  return { rgb: inFocus ? rgb : fadeGreyRgb(rgb, pal), band, lit: picking && inFocus, hatch: hatch && inFocus, ...(empty && inFocus ? { empty: true as const } : {}), ...(gain && inFocus ? { gain: true as const } : {}) }
+  return { rgb: inFocus ? rgb : fadeGreyRgb(rgb, pal), band, lit: picking && inFocus, hatch: hatch && inFocus, ...(empty && inFocus ? { empty: true as const } : {}), ...(gain && inFocus ? { gain: true as const } : {}), ...(dash && inFocus ? { dash } : {}) }
 }

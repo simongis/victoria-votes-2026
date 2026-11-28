@@ -1,10 +1,11 @@
 import { useId, type ReactNode } from 'react'
 import type { PartyBucket } from '@vic26/schema'
-import { EMPTY_ALPHA, EMPTY_STRIPE, HATCH_BASE, HATCH_BASE_ALPHA, HATCH_STRIPE, TRUST_NA, TRUST_NA_ALPHA, lvcRgb } from '../../derive/colour'
+import { EMPTY_ALPHA, EMPTY_STRIPE, HATCH_BASE, HATCH_BASE_ALPHA, HATCH_STRIPE, TRUST_NA, TRUST_NA_ALPHA, gainsTintRgb, lvcRgb } from '../../derive/colour'
+import { CHANGE_KEY, type ChangeState } from '../../derive/changeWords'
 import type { Tally } from '../../derive/seats'
 import { MAJORITY, SEATS } from '../../derive/seats'
 import { useMotion } from '../../state/motion'
-import { css, usePalette } from '../../theme/theme'
+import { css, usePalette, type Palette } from '../../theme/theme'
 import { partyCss, stepRgb, type LeadStep } from '../../views/encoding'
 import { matrixParties } from '../leaderKeyParties'
 import { PARTY_NAMES } from '../../parties'
@@ -164,16 +165,52 @@ export function LvcArt() {
 }
 
 /** Changed hands (VE-302, polished): the same seat in 2022 and tonight, the dark edge marking the change. */
-export function GainsArt() {
+/** The paint of each Changing hands state for a Labor seat (2022) a Liberal now leads: the same marks the map draws (seatPaint 'gains'). */
+function changeMark(state: Exclude<ChangeState, 'none'>, pal: Palette): { fill: string; stroke: string; width: number; dash?: string } {
+  if (state === 'changed') return { fill: css(pal.party.LIB), stroke: 'var(--pick-ink)', width: 2 }
+  if (state === 'ahead') return { fill: css(gainsTintRgb('LIB', pal)), stroke: css(pal.party.ALP), width: 1.6, dash: '4 2.5' }
+  return { fill: css(pal.noResult), stroke: EDGE, width: 1 }
+}
+
+/** VE-326 (key K1): one small swatch per Changing hands state, for the map key. */
+export function ChangeSwatch({ state, w = 16, h = 12 }: { state: Exclude<ChangeState, 'none'>; w?: number; h?: number }) {
+  const m = changeMark(state, usePalette())
   return (
-    <Art name="gains" extraClass="gains-diagram" height={92} title="A seat held by Labor in 2022 that a Liberal now leads is drawn with a dark outline: it has changed hands.">
+    <svg className="ckey3__sw" data-state={state} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden style={{ flex: 'none' }}>
+      <rect x={1} y={1} width={w - 2} height={h - 2} rx={2} fill={m.fill} stroke={m.stroke} strokeWidth={m.width} strokeDasharray={m.dash} />
+    </svg>
+  )
+}
+
+/** What each state means, one line each, under its name in the "i" (VE-326). */
+const CHANGE_LINES: Record<Exclude<ChangeState, 'none'>, string> = {
+  changed: 'A new party is Likely or has won',
+  ahead: 'A new party leads, not yet Likely',
+  holding: 'The 2022 party still leads',
+}
+
+/**
+ * Changing hands (VE-326, key K1): the three states, each a hex drawn with the map's own marks, its name and one line. The
+ * example is a Labor seat (2022) that a Liberal now leads; the hexes step in once.
+ */
+export function GainsArt() {
+  const pal = usePalette()
+  const ROW = 34
+  return (
+    <Art name="gains" extraClass="gains-diagram" height={CHANGE_KEY.length * ROW + 4} title="Solid with a dark outline: changed hands. Pale with a dashed outline: another party ahead, not settled. Grey: the 2022 party still leads.">
       {() => (
         <>
-          <polygon points={hexPoints(60, 36, 24)} fill="var(--party-alp)" stroke={EDGE} strokeWidth={1} />
-          <Label x={60} y={80} size={12}>2022: Labor</Label>
-          <path className="legend-art__grow legend-art__grow--r" d="M100 36h108m-9-7 9 7-9 7" fill="none" stroke={SUBTLE} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          <polygon className="legend-art__step" style={{ animationDelay: '0.5s' }} points={hexPoints(260, 36, 24)} fill="var(--party-lib)" stroke="var(--pick-ink)" strokeWidth={3.2} strokeLinejoin="round" />
-          <Label x={260} y={80} size={12}>Tonight: Liberal leads</Label>
+          {CHANGE_KEY.map((k, i) => {
+            const m = changeMark(k.state, pal)
+            const y = 17 + i * ROW
+            return (
+              <g key={k.state} data-state={k.state}>
+                <polygon className="legend-art__step" style={{ animationDelay: `${0.15 + i * 0.35}s` }} points={hexPoints(18, y, 13)} fill={m.fill} stroke={m.stroke} strokeWidth={m.width} strokeDasharray={m.dash} strokeLinejoin="round" />
+                <text x={42} y={y - 2} fontSize={12} fontWeight={700} fill={TEXT}>{k.label}</text>
+                <text x={42} y={y + 12} fontSize={11} fill={SUBTLE}>{CHANGE_LINES[k.state]}</text>
+              </g>
+            )
+          })}
         </>
       )}
     </Art>

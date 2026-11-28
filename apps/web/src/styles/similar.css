@@ -230,6 +230,8 @@
 
 /* VE-213: "All of Victoria" zooms the Map out from the framed six (the same solid silhouette as the main map's full-extent button). */
 .similar__fit { position: absolute; right: var(--space-2); bottom: var(--space-2); display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; min-height: 32px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-xs, 11px); cursor: pointer; }
+/* VE-327: the main map's zoom buttons sit above it. */
+.similar__stage .map-zoom { bottom: 48px; }
 .similar__fit svg { width: 22px; height: auto; fill: currentColor; stroke: none; }
 .similar__fit:focus-visible { outline: var(--focus-ring); }
 .similar__fit:active { filter: brightness(0.9); }

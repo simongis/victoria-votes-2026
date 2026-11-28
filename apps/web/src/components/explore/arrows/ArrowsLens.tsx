@@ -10,6 +10,8 @@ import type { LensProps } from '../lenses'
 import { LensBar } from '../LensBar'
 import { Shape } from '../Shape'
 import { hexView, mapView, useSize } from '../stageGeom'
+import { useFinerTier, useStageZoom } from '../useStageZoom'
+import { LensZoom } from '../LensZoom'
 import { biggestMover, fpMovers, type Mover } from '../../lenspanel/swing'
 import { ArrowsDiagram } from './ArrowsExplain'
 import { buildReadout, type Readout } from './readout'
@@ -123,8 +125,11 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
     setHover(null)
   }
 
+  // VE-327: the Map zooms and pans as the main map does; the Hex stays whole, as the main Hex does.
+  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: mode === 'map' && view ? view.vb : null, unit: tier?.tick ?? 1 })
+  useFinerTier(tier, setTier, zoom.res)
   // Arrows are drawn in screen pixels, so each sits at its seat's centre under a scale that undoes the viewBox zoom.
-  const ppu = view && size.w > 0 && size.h > 0 ? Math.min(size.w / view.vb[2], size.h / view.vb[3]) : 1
+  const ppu = (view && size.w > 0 && size.h > 0 ? Math.min(size.w / view.vb[2], size.h / view.vb[3]) : 1) * zoom.k
   const ppp = PX_PER_PT[mode === 'hex' ? 'hex' : 'map'][narrow ? 'narrow' : 'wide']
 
   return (
@@ -180,6 +185,7 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
         ) : (
           <p className="explore-lens__loading" role="status">Loading...</p>
         )}
+        {mode === 'map' && view && <LensZoom zoom={zoom} />}
         {active !== null && activeMark && (
           <div className="arrows__pill arrows__card" role="status" data-testid="arrows-pill">
             <Card r={buildReadout(activeMark, fp?.get(activeMark.seat.id))} pal={pal} />
@@ -206,7 +212,8 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
               <polygon points="6,-5 11,4 1,4" fill="var(--color-text-subtle)" />
               <polygon points="18,4 23,-5 13,-5" fill="var(--color-text-subtle)" />
             </svg>
-            Biggest vote change
+            <span className="arrows__key-long">Biggest first-preference change (no Labor v Coalition count)</span>
+            <span className="arrows__key-short">Biggest first-pref change</span>
           </li>
         )}
         {/* VE-153: once every seat has enough counted, nothing is "too early", so the key drops it. */}
@@ -267,6 +274,11 @@ function Card({ r, pal }: { r: Readout; pal: Palette }) {
         <div className="arrows__card-swing" data-toward={r.swing.toward}>
           <svg width="30" height="12" viewBox="0 -6 30 12" aria-hidden focusable="false"><g transform={`translate(${r.swing.toward === 'ALP' ? 28 : 2} 0)`}><ArrowDraw t={taperArrow(24, r.swing.toward === 'ALP' ? -1 : 1, false)} ink={`var(${r.swing.toward === 'ALP' ? '--party-alp' : '--party-lib'})`} halo="var(--color-surface)" /></g></svg>
           <b>{r.swing.pts} pts</b> {r.swing.words}
+        </div>
+      )}
+      {r.why && (
+        <div className="arrows__card-note" data-testid="arrows-why">
+          {r.why.map((p, i) => (p.party ? <b key={i} style={{ color: partyCss(p.party, pal) }}>{p.text}</b> : <span key={i}>{p.text}</span>))}
         </div>
       )}
       {r.note && <div className="arrows__card-note">{r.note}</div>}

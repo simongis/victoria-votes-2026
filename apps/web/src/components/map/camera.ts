@@ -72,6 +72,37 @@ export function toMatrix(cam: Cam, world: World, tick: number, W: number, H: num
   return [a, W / 2 + (world.e0 - cam.cx) / cam.res, H / 2 + (cam.cy - world.n0) / cam.res]
 }
 
+/**
+ * The wheel's zoom factor for one event (above 1 zooms in). A trackpad pinch arrives as ctrl + wheel with small deltas,
+ * so it gets a bigger gain; lines and pages are counted as pixels first.
+ */
+export function wheelFactor(deltaY: number, deltaMode: number, ctrlKey: boolean): number {
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1
+  return Math.exp(-deltaY * unit * (ctrlKey ? 0.01 : 0.0018))
+}
+
+/**
+ * VE-327: the More ways maps are SVGs zoomed through their viewBox (y down, in the tier's ticks), so the main map's camera
+ * maths reach them through these. `unit` is the size of one viewBox unit (the tier's tick for a map), so a camera kept in
+ * metres stays put when a finer outline tier arrives with a different tick.
+ */
+export type Frame = [number, number, number, number]
+
+/** The world a lens's whole frame covers, northing up. */
+export const worldOfFrame = (f: Frame, unit: number): World => ({ e0: f[0] * unit, n0: -f[1] * unit, w: f[2] * unit, h: f[3] * unit })
+
+/** The camera that shows frame `f` in a W x H pane, as preserveAspectRatio "xMidYMid meet" draws it. */
+export function camOfFrame(f: Frame, W: number, H: number, unit: number): Cam {
+  return { cx: (f[0] + f[2] / 2) * unit, cy: -(f[1] + f[3] / 2) * unit, res: Math.max(f[2] / W, f[3] / H) * unit }
+}
+
+/** The viewBox for a camera, at the pane's own shape (so "meet" adds no margin). */
+export function frameOfCam(c: Cam, W: number, H: number, unit: number): Frame {
+  const w = (W * c.res) / unit
+  const h = (H * c.res) / unit
+  return [c.cx / unit - w / 2, -c.cy / unit - h / 2, w, h]
+}
+
 /** Is all of the box inside the pane? (The e2e check that Rewind does not crop the state.) */
 export function boxInside(cam: Cam, W: number, H: number, box: { minE: number; maxE: number; minN: number; maxN: number }, slack = 1): boolean {
   const [x0, y0] = toScreen(cam, W, H, box.minE, box.maxN)

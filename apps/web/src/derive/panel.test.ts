@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bucketLeadNote, bucketRowNames, fpDisclosureLabel, heldLine, informalShare, nightSides, replayNote, swingLine, votesRounded } from './panel'
+import { bucketLeadNote, bucketRowNames, fpDisclosureLabel, heldLine, informalShare, nightLabels, nightSides, replayNote, swingLine, votesRounded } from './panel'
 
 describe('informalShare', () => {
   it('is informal votes as a share of all votes cast', () => {
@@ -91,5 +91,24 @@ describe('first preferences by party bucket (VE-254, F3)', () => {
   })
   it('does not mention a group that is not above the leader', () => {
     expect(bucketLeadNote('ALP', [{ party: 'IND' }, { party: 'ALP' }, { party: 'OTH' }])).toBe('The Labor candidate has the most votes of any single candidate. Independents add their candidates together.')
+  })
+})
+
+describe('nightLabels (VE-324)', () => {
+  it('keeps the holder wording and heading for a seat whose pair is not in doubt', () => {
+    expect(nightLabels({ holder: 'Labor', pair: null })).toEqual({ heading: 'Lead through the night', above: 'Labor ahead', below: 'Labor behind' })
+  })
+  it("names the VEC's counted pair when it is in doubt, so the labels do not contradict the headline (Cranbourne)", () => {
+    expect(nightLabels({ holder: 'Labor', pair: { a: 'Labor', b: 'One Nation' } })).toEqual({
+      heading: "VEC's count: Labor v One Nation",
+      above: 'Labor ahead',
+      below: 'One Nation ahead',
+    })
+  })
+  it('puts the holder above the line when it is the second party of the pair', () => {
+    expect(nightLabels({ holder: 'Labor', pair: { a: 'Liberal', b: 'Labor' } })).toMatchObject({ above: 'Labor ahead', below: 'Liberal ahead' })
+  })
+  it('puts the pair leader above the line when there is no holder', () => {
+    expect(nightLabels({ holder: null, pair: { a: 'Greens', b: 'Labor' } })).toMatchObject({ above: 'Greens ahead', below: 'Labor ahead' })
   })
 })

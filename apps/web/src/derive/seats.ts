@@ -126,15 +126,26 @@ function fpShares(r: DistrictHistoryRow): FpShare[] {
 }
 
 /**
+ * ADR 0041 (VE-322): the VEC's counted pair leaves out the first-preference leader. On the night the VEC counts an
+ * indicative pair it chose before the count, and when the first-preference leader is not in it, the pair's lead only says
+ * which of the wrong two is ahead, not who leads the seat.
+ */
+export function pairExcludesFpLeader(r: DistrictHistoryRow): boolean {
+  if (r.tcp_withheld === true || r.tcp_party_a === null || r.lead_party === null) return false
+  return r.lead_party !== r.tcp_party_a && r.lead_party !== r.tcp_party_b
+}
+
+/**
  * The seat's leader at one tick: the 2CP leader, else the first-preference leader, as ingest does, so the tally agrees
- * with the status table. A declared seat prefers the VEC's Elected winner (ADR 0034), which the two-candidate pair can
- * miss; when the row has none (the districts layer's flag is merged in by winners.ts, ADR 0036) it falls back to that
- * same leader, so a declared seat is never left without a party just because a field is missing.
+ * with the status table. The first-preference leader also leads when the counted pair leaves them out (ADR 0041). A
+ * declared seat prefers the VEC's Elected winner (ADR 0034), which the two-candidate pair can miss; when the row has
+ * none (the districts layer's flag is merged in by winners.ts, ADR 0036) it falls back to that same leader, so a
+ * declared seat is never left without a party just because a field is missing.
  */
 function leaderOf(r: DistrictHistoryRow): PartyBucket | null {
   if (r.status === 'declared' && r.elected_party) return r.elected_party
   const withheld = r.tcp_withheld === true
-  return !withheld && r.tcp_party_a !== null ? r.tcp_party_a : r.lead_party
+  return !withheld && r.tcp_party_a !== null && !pairExcludesFpLeader(r) ? r.tcp_party_a : r.lead_party
 }
 
 /**
@@ -179,9 +190,11 @@ export function seatFromHistory(
   const prefsEnough = prefsShare === null || prefsShare >= PREFS_MIN_SHARE
   // VE-285: a seat whose two-candidate pair looks wrong (VE-224's test) is never certain: the margin is measured between the wrong two.
   const fp = fpShares(r)
-  const pairDoubt = pairInDoubt({ pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)
+  // ADR 0041: the counted pair leaves out the first-preference leader, so nothing measured on the pair settles the seat.
+  const outsideLeader = !declared && pairExcludesFpLeader(r)
+  const pairDoubt = outsideLeader || pairInDoubt({ pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)
   let firm = false
-  if (tcp && counted && enrolment) {
+  if (tcp && counted && enrolment && !outsideLeader) {
     const gap = Math.abs(2 * tcp.pctA - 100) / 100
     if (prefsEnough) {
       marginVotes = Math.round(gap * formalCounted)
@@ -195,11 +208,11 @@ export function seatFromHistory(
   }
   // VE-153: a declared seat is finished, whatever the turnout estimate says, so the band never claims votes to come once every seat is declared.
   if (declared) stillToCount = 0
-  const close = !declared && (withheld || (r.tcp_pct_a !== null && r.tcp_pct_a < IN_DOUBT_TCP_PCT))
+  const close = !declared && (withheld || outsideLeader || (r.tcp_pct_a !== null && r.tcp_pct_a < IN_DOUBT_TCP_PCT))
   const noPrefs = !declared && !withheld && r.tcp_pct_a === null && counted
   // A declared seat is Won; its party comes from the Elected flag or the 2CP fallback (ADR 0036).
   const state: SeatState = declared ? 'won' : leader === null ? 'none' : firm ? 'firm' : 'leading'
-  const likely = state === 'leading' && tcp !== null && (r.pct_counted ?? 0) >= LIKELY_FROM_PCT && tcp.pctA >= LIKELY_MIN_TCP_PCT && prefsEnough
+  const likely = state === 'leading' && tcp !== null && !outsideLeader && (r.pct_counted ?? 0) >= LIKELY_FROM_PCT && tcp.pctA >= LIKELY_MIN_TCP_PCT && prefsEnough
 
   return {
     ...blank,
@@ -218,7 +231,7 @@ export function seatFromHistory(
     close,
     noPrefs,
     changing: leader !== null && blank.base !== null && leader !== blank.base,
-    pairDoubt: !declared && isPairDoubt({ state, pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat), // a declared seat is the VEC's settled result
+    pairDoubt: outsideLeader || (!declared && isPairDoubt({ state, pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)), // a declared seat is the VEC's settled result
     fp,
   }
 }

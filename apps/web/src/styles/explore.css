@@ -122,6 +122,10 @@ a.explore-card { box-sizing: border-box; text-decoration: none; }
 .arrows__bar { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2) var(--space-2); flex-wrap: wrap; }
 .arrows__caption { margin: 0; flex: 1; min-width: 10em; font-size: var(--text-sm, 0.875rem); color: var(--color-text-subtle); }
 .arrows__stage { position: relative; flex: 1; min-height: 0; }
+/* VE-327: a More ways map takes pinch and drag itself while it zooms, as the main map's pane does (components/map/map.css). */
+.lens-zoom { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.lens-zoom.is-dragging { cursor: grabbing; }
+.lens-zoomctl { display: contents; }
 .arrows__svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .arrows__seat { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .arrows__pick { stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -147,6 +151,12 @@ a.explore-card { box-sizing: border-box; text-decoration: none; }
 .arrows__card-swing { display: flex; align-items: center; gap: 6px; padding-top: 3px; border-top: 1px solid var(--color-border); }
 .arrows__card-swing svg { flex: none; }
 .arrows__card-note { color: var(--color-text-subtle); font-size: var(--text-xs); }
+/* VE-329: the key names the triangles in full on a desktop and shortens on a phone. */
+.arrows__key-short { display: none; }
+@media (max-width: 699px) {
+  .arrows__key-long { display: none; }
+  .arrows__key-short { display: inline; }
+}
 .arrows__card-foot { color: var(--color-text-subtle); font-size: var(--text-2xs, 0.6875rem); }
 /* The "i" diagram: the arrows grow from their tails once when the sheet opens, and never loop. */
 .arrows-diagram { display: block; width: 100%; max-width: 360px; height: auto; margin-bottom: var(--space-2); }

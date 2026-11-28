@@ -12,6 +12,8 @@ interface Props {
   final?: boolean
   view: View | null
   shape: 'map' | 'hex'
+  /** How far the Map is zoomed in (VE-327), so the hatching keeps its size on screen as the main map's does. */
+  zoomK?: number
   /** The chosen party's row for every seat. */
   rows: ReadonlyMap<number, LiveRow>
   /** The party's own colour and the top of its scale. */
@@ -29,11 +31,11 @@ interface Props {
  * The vote map: each seat wears the chosen party's colour, light to dark, by its 2025 federal share. Seats where the party
  * stood in only part of the area carry a light diagonal hatch over the colour; seats where it did not stand are hatched grey.
  */
-export function PartyView({ final = false, view, shape, rows, base, max, partyName, names, words, pal, pick }: Props) {
+export function PartyView({ final = false, view, shape, zoomK = 1, rows, base, max, partyName, names, words, pal, pick }: Props) {
   const pid = useId()
   const oid = useId()
   const eid = useId()
-  const hatchUnit = view ? view.vb[2] / 360 : 1
+  const hatchUnit = view ? view.vb[2] / 360 / zoomK : 1
   const points = useMemo(() => (view ? view.items.map((it) => ({ id: it.id, x: it.cx, y: it.cy })) : []), [view])
   if (!view) return <p className="explore-lens__loading" role="status">Loading...</p>
   const first = view.items[0]?.id ?? null

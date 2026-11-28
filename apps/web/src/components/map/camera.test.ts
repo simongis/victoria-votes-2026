@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxInside, clampCam, fitCam, frame, MAX_ZOOM, panBy, toMatrix, toScreen, worldBox, zoomAbout, type World } from './camera'
+import { boxInside, camOfFrame, clampCam, fitCam, frame, frameOfCam, MAX_ZOOM, panBy, toMatrix, toScreen, wheelFactor, worldBox, worldOfFrame, zoomAbout, type World } from './camera'
 
 const world: World = { e0: 2000000, n0: 2900000, w: 800000, h: 560000 }
 
@@ -62,5 +62,46 @@ describe('camera', () => {
     const [x, y] = toScreen(c, 1000, 700, world.e0 + 5000, world.n0 - 2000)
     expect(tx + a * 50).toBeCloseTo(x, 6)
     expect(ty + a * 20).toBeCloseTo(y, 6)
+  })
+})
+
+describe('viewBox camera (VE-327: the More ways maps zoom with the main map maths)', () => {
+  const base: [number, number, number, number] = [-800, -800, 9600, 7200]
+
+  it('round-trips a frame through the camera at the pane shape', () => {
+    const c = camOfFrame([100, 200, 400, 300], 800, 600, 1)
+    expect(frameOfCam(c, 800, 600, 1)).toEqual([100, 200, 400, 300])
+  })
+
+  it('scales by the unit, so a camera in metres survives a change of outline tier', () => {
+    const c = camOfFrame([100, 200, 400, 300], 800, 600, 100)
+    expect(c.res).toBeCloseTo(50, 9)
+    const f = frameOfCam(c, 800, 600, 25)
+    expect(f.map((v) => v / 4)).toEqual([100, 200, 400, 300])
+  })
+
+  it('reads a frame of another shape as the SVG does (meet: the larger scale wins, centred)', () => {
+    const c = camOfFrame([0, 0, 400, 100], 800, 600, 1)
+    expect(c.res).toBeCloseTo(0.5, 9)
+    expect(frameOfCam(c, 800, 600, 1)).toEqual([0, -100, 400, 300])
+  })
+
+  it('zooms in with the wheel rolled forward, out when rolled back, and harder for a trackpad pinch', () => {
+    expect(wheelFactor(-100, 0, false)).toBeGreaterThan(1)
+    expect(wheelFactor(100, 0, false)).toBeLessThan(1)
+    expect(wheelFactor(-10, 0, true)).toBeGreaterThan(wheelFactor(-10, 0, false))
+    // Lines count as 16 pixels.
+    expect(wheelFactor(-3, 1, false)).toBeCloseTo(wheelFactor(-48, 0, false), 9)
+  })
+
+  it('keeps a lens map between the whole frame and MAX_ZOOM times it', () => {
+    const wd = worldOfFrame(base, 1)
+    const out = clampCam({ cx: 0, cy: 0, res: 1e6 }, wd, 800, 600)
+    expect(out.res).toBeCloseTo(fitCam(wd, 800, 600).res, 9)
+    const deep = clampCam({ cx: 4000, cy: -3000, res: 1e-6 }, wd, 800, 600)
+    expect(deep.res).toBeCloseTo(fitCam(wd, 800, 600).res / MAX_ZOOM, 9)
+    // y runs down in a viewBox and up in the camera: the frame's top edge is the world's top.
+    expect(wd.n0).toBe(800)
+    expect(worldBox(wd).minN).toBe(800 - 7200)
   })
 })

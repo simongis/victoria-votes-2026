@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PartyBucket } from '@vic26/schema'
-import { pulseSeries, pulseValue, sparkPath } from './pulse'
+import { onlyCurrentPair, pairKeys, pulseSeries, pulseValue, sparkPath } from './pulse'
 import type { Seat } from './seats'
 
 const seat = (id: number, base: PartyBucket | null, tcp: Seat['tcp'], leader: PartyBucket | null = tcp?.a ?? null): Seat =>
@@ -45,5 +45,26 @@ describe('sparkPath', () => {
   it('is empty with no figures', () => {
     expect(sparkPath([null, null], 2, 40, 20, 10)).toBe('')
     expect(sparkPath([], 0, 40, 20, 10)).toBe('')
+  })
+})
+
+describe('pairKeys and onlyCurrentPair (VE-324)', () => {
+  const t = (tcp: Seat['tcp']) => new Map([[1, seat(1, 'ALP', tcp)]])
+  const ticks = [
+    t({ a: 'ALP', b: 'LIB', pctA: 55 }),
+    t({ a: 'LIB', b: 'ALP', pctA: 52 }), // same pair, sides swapped: still one line
+    t(null), // nothing in this tick
+    t({ a: 'ALP', b: 'ONP', pctA: 51 }), // the VEC changed pair
+  ]
+  it('keys each tick by the unordered pair, null with no pair', () => {
+    expect(pairKeys(ticks).get(1)).toEqual(['ALP|LIB', 'ALP|LIB', null, 'ALP|ONP'])
+  })
+  it('keeps only the ticks counted on the pair shown at the current tick', () => {
+    const keys = pairKeys(ticks).get(1)!
+    const series = [10, -4, null, 2]
+    expect(onlyCurrentPair(series, keys, 3)).toEqual([null, null, null, 2])
+    expect(onlyCurrentPair(series.slice(0, 2), keys.slice(0, 2), 1)).toEqual([10, -4])
+    // With no pair at the current tick the latest earlier pair is the one shown
+    expect(onlyCurrentPair([10, -4, null], keys.slice(0, 3), 2)).toEqual([10, -4, null])
   })
 })

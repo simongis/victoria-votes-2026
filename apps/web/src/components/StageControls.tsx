@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import type { PartyBucket } from '@vic26/schema'
 import { usePhoneBits, setPhoneBit } from '../state/phoneBits'
 import { useMotion } from '../state/motion'
+import { CHANGE_KEY, type ChangeCounts } from '../derive/changeWords'
 import { COLOURS, lvcRgb, EMPTY_ALPHA, EMPTY_STRIPE, HATCH_BASE, HATCH_BASE_ALPHA, HATCH_STRIPE, SWING_MIN_PCT, TRUST_NA, TRUST_NA_ALPHA, TRUST_PALETTE } from '../derive/colour'
 import { PARTY_NAMES } from '../parties'
 import { signedNet, type PartyNet } from '../derive/gains'
@@ -16,7 +17,7 @@ import { PlacesInfo, PlacesKey } from './booths/PlacesKey'
 import type { Tally } from '../derive/seats'
 import type { Focus } from '../derive/focus'
 import { cycleIndex, cycleStep, keyParties, msToNextStep } from './leaderKeyParties'
-import { GainsArt, LeaderArt, LvcArt, PlacesArt, SwingArt } from './info/MapLegendArt'
+import { ChangeSwatch, GainsArt, LeaderArt, LvcArt, PlacesArt, SwingArt } from './info/MapLegendArt'
 import { artFor } from './info/legendArt'
 import '../styles/leader.css'
 
@@ -65,10 +66,10 @@ export function StageControls({ shape, onShape }: Props) {
 const COLOUR_INFO_FINAL = 'Each seat takes the colour of the party that won it. Every seat has been declared by the VEC.'
 
 /** VE-156: what counts as changing hands, in plain words. Three short lines in the "i" (ColourInfo); the first is the colour's own sentence. */
-const GAINS_INFO = 'A seat whose leader differs from the 2022 winner.'
+// VE-326 (Simon, 29 Nov): the one sentence under the three-state diagram.
+const GAINS_INFO = 'Colour shows change since 2022; grey means the 2022 holder still leads. A change is only solid once it is Likely or won.'
 const GAINS_MORE = [
   'Prahran and Narracan are compared with their later contests (the 2025 by-election and the 2023 supplementary election).',
-  'Until the VEC declares a seat its lead can still change. A paler colour means the lead is not yet certain.',
 ]
 
 const COLOUR_INFO: Record<Colour, string> = {
@@ -258,18 +259,27 @@ interface GainsProps {
   /** The party tapped, or null: only its gains stay on the stage and in the cards. */
   party: PartyBucket | null
   onParty: (p: PartyBucket | null) => void
+  /** VE-326: seats in each Changing hands state (derive/changeWords.ts), for the three swatches. Left out, no swatches. */
+  counts?: ChangeCounts
 }
 
 /**
- * Gains' key (VE-156, FB-188, FB-192): the net change per party in one line, each party a button. Tapping one keeps only the
- * seats it gained; tapping again clears. Losses are read from the net line, so a party with no gains says so in words.
+ * Gains' key (VE-156, FB-188, FB-192; VE-326 key K1): the three states with live counts, then the net change per party over
+ * the changed seats, each party a button. Tapping one keeps only that party's seats coloured; tapping again clears. Losses
+ * are read from the net line, so a party with no gains says so in words.
  */
-function GainsKey({ nets, party, onParty }: GainsProps) {
+function GainsKey({ nets, party, onParty, counts }: GainsProps) {
   const pal = usePalette()
   const tapped = party === null ? null : nets.find((n) => n.party === party)
   return (
     <>
-      <span className="lkey__item gkey__lead">Net change since 2022:</span>
+      {counts && CHANGE_KEY.filter((k) => k.state !== 'ahead' || counts.ahead > 0).map((k) => (
+        <span key={k.state} className="lkey__item ckey3" data-testid={`change-key-${k.state}`}>
+          <ChangeSwatch state={k.state} />
+          {k.label} <b>{counts[k.state]}</b>
+        </span>
+      ))}
+      <span className="lkey__item gkey__lead">{counts ? 'Net change, changed seats only:' : 'Net change since 2022:'}</span>
       {nets.map((n) => (
         <button key={n.party} type="button" className="lkey__item gnet" data-party={n.party} title={netSentence(n)} aria-label={`${netSentence(n)}, net ${signedNet(n.net)}`} data-sign={n.net > 0 ? 'up' : n.net < 0 ? 'down' : 'flat'} aria-pressed={party === n.party} onClick={() => onParty(party === n.party ? null : n.party)}>
           <i className="lkey__sw" style={{ background: partyCss(n.party, pal) }} aria-hidden />
@@ -431,7 +441,7 @@ export function ColourChips({ colour, onColour, declared, noFaint, tooEarly, noF
       {colourSlot ? createPortal(row, colourSlot) : row}
       {!keyEmpty && (
       <p className="colour-key" data-testid="colour-key">
-        {placesOn ? <PlacesKey parties={places?.parties} final={noFaint ?? declared === true} /> : colour === 'leader' ? <LeaderKey noFigures={noFigures} earlyOnly={earlyOnly} tally={tally} pick={pick} /> : colour === 'trust' ? <SwingKey tooEarly={tooEarly} /> : colour === 'lvc' ? <LvcKey /> : colour === 'gains' ? <GainsKey nets={gains?.nets ?? []} party={gains?.party ?? null} onParty={gains?.onParty ?? (() => {})} /> : COLOUR_KEY_CERTAINTY}
+        {placesOn ? <PlacesKey parties={places?.parties} final={noFaint ?? declared === true} /> : colour === 'leader' ? <LeaderKey noFigures={noFigures} earlyOnly={earlyOnly} tally={tally} pick={pick} /> : colour === 'trust' ? <SwingKey tooEarly={tooEarly} /> : colour === 'lvc' ? <LvcKey /> : colour === 'gains' ? <GainsKey nets={gains?.nets ?? []} party={gains?.party ?? null} onParty={gains?.onParty ?? (() => {})} counts={gains?.counts} /> : COLOUR_KEY_CERTAINTY}
         {/* VE-221 (B8): the hexes print a bare figure, so the key says what it is wherever one shows. */}
         {!placesOn && hexNumbers && <span className="lkey__item lkey__hexnum" data-testid="key-hex-number">Number: % counted</span>}
       </p>

@@ -61,3 +61,30 @@ export function sparkPath(series: readonly (number | null)[], total: number, w: 
   // A lone point repeats itself so the stroke has a (zero) length and draws.
   return runs.map((r) => `M${r[0]}${(r.length === 1 ? [r[0]!, r[0]!] : r).slice(1).map((p) => `L${p}`).join('')}`).join('')
 }
+
+/** The seat's counted pair at each tick as an unordered key ("ALP|LIB"), null where there was no pair. */
+export function pairKeys(seatsAt: readonly ReadonlyMap<number, Seat>[]): Map<number, (string | null)[]> {
+  const out = new Map<number, (string | null)[]>()
+  seatsAt.forEach((seats, t) => {
+    for (const s of seats.values()) {
+      let line = out.get(s.id)
+      if (!line) {
+        line = Array<string | null>(seatsAt.length).fill(null)
+        out.set(s.id, line)
+      }
+      line[t] = s.tcp ? [s.tcp.a, s.tcp.b].filter(Boolean).sort().join('|') : null
+    }
+  })
+  return out
+}
+
+/**
+ * VE-324: the margin only means one thing while the VEC counts the same two candidates, so a line drawn across a pair change
+ * would compare different contests. Keeps the ticks on the pair shown at `idx` (the latest pair seen up to then) and nulls
+ * the rest, which breaks the line there.
+ */
+export function onlyCurrentPair(series: readonly (number | null)[], keys: readonly (string | null)[], idx: number): (number | null)[] {
+  let current: string | null = null
+  for (let i = Math.min(idx, keys.length - 1); i >= 0 && current === null; i--) current = keys[i] ?? null
+  return series.map((v, i) => (keys[i] === current ? v : null))
+}

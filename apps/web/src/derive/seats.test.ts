@@ -445,3 +445,97 @@ describe('a seat whose pair is in doubt (VE-293)', () => {
     expect(gainShown({ ...sound, state: 'firm' })).toBe(true)
   })
 })
+
+// VE-322 (ADR 0041): on the night the VEC counts an indicative pair, and in ten seats on 29 Nov 2026 the first-preference
+// leader was outside it. The seat then counts for the first-preference leader, flagged, and never past an early lead.
+describe('the VEC counted pair leaves out the first-preference leader (VE-322)', () => {
+  // Live view, snapshot 20261129_040114: Liberal first on first preferences, the VEC counting Labor v One Nation.
+  const cranbourne = row({
+    pct_counted: 64.53,
+    fp_total: 37_918,
+    fp_ALP: 9_098,
+    fp_LIB: 10_464,
+    fp_GRN: 4_219,
+    fp_ONP: 8_403,
+    fp_OTH: 3_318,
+    lead_party: 'LIB',
+    tcp_party_a: 'ALP',
+    tcp_party_b: 'ONP',
+    tcp_pct_a: 50.77,
+    status: 'pairing_changed',
+  })
+  // Same snapshot: One Nation first, the VEC counting Liberal v Labor at 60.2%, which the old rule read as a Likely Liberal seat.
+  const melton = row({
+    pct_counted: 47.28,
+    fp_total: 28_466,
+    fp_ALP: 5_284,
+    fp_LIB: 6_708,
+    fp_GRN: 2_926,
+    fp_ONP: 7_715,
+    fp_IND: 681,
+    fp_OTH: 2_306,
+    lead_party: 'ONP',
+    tcp_party_a: 'LIB',
+    tcp_party_b: 'ALP',
+    tcp_pct_a: 60.24,
+    status: 'counting',
+  })
+
+  it('Cranbourne counts for the first-preference leader, not the leader of the counted pair', () => {
+    const s = seatFromHistory(cranbourne, st({ base_winner_party: 'ALP' }))
+    expect(s.leader).toBe('LIB')
+    expect(s.state).toBe('leading')
+    expect(s.likely).toBe(false)
+    expect(s.pairDoubt).toBe(true)
+    expect(s.changing).toBe(true)
+    // The VEC's pair is still shown as what it is counting.
+    expect(s.tcp).toEqual({ a: 'ALP', b: 'ONP', pctA: 50.77 })
+  })
+
+  it('Melton is One Nation, never Likely on the Liberal v Labor share', () => {
+    const s = seatFromHistory(melton, st({ base_winner_party: 'ALP' }))
+    expect(s.leader).toBe('ONP')
+    expect(s.state).toBe('leading')
+    expect(s.likely).toBe(false)
+    expect(s.pairDoubt).toBe(true)
+  })
+
+  it('is never certain, however big the counted pair margin, and is in the close count', () => {
+    const s = seatFromHistory({ ...melton, pct_counted: 95, fp_total: 44_000, tcp_pct_a: 90 }, st())
+    expect(s.leader).toBe('ONP')
+    expect(s.state).toBe('leading')
+    expect(s.likely).toBe(false)
+    // The margin between the wrong two says nothing about the seat.
+    expect(s.marginVotes).toBeNull()
+    expect(s.close).toBe(true)
+    expect(s.inDoubt).toBe(true)
+  })
+
+  it('a declared seat is still the VEC Elected winner', () => {
+    const s = seatFromHistory({ ...melton, status: 'declared', elected_party: 'LIB' }, st())
+    expect(s.leader).toBe('LIB')
+    expect(s.state).toBe('won')
+  })
+
+  it('a seat whose pair includes the first-preference leader is unchanged', () => {
+    // The pair's leader may trail on first preferences; the pair still decides while it includes the first-preference leader.
+    const s = seatFromHistory({ ...melton, fp_ONP: 0, fp_ALP: 12_999, lead_party: 'ALP', tcp_party_a: 'LIB', tcp_party_b: 'ALP', tcp_pct_a: 58 }, st())
+    expect(s.leader).toBe('LIB')
+    expect(s.likely).toBe(true)
+    expect(s.close).toBe(false)
+  })
+
+  it('a withheld count still falls back to the first-preference leader', () => {
+    const s = seatFromHistory({ ...melton, tcp_withheld: true, tcp_party_a: null, tcp_party_b: null, tcp_pct_a: null }, st())
+    expect(s.leader).toBe('ONP')
+    expect(s.tcpWithheld).toBe(true)
+  })
+
+  it('the tally counts such seats for their first-preference leaders', () => {
+    const seats = seatsFromRows([cranbourne, { ...melton, district_id: 2 }], [st(), st({ district_id: 2 })])
+    const t = tallyOf(seats)
+    expect(t.leading.LIB).toBe(1)
+    expect(t.leading.ONP).toBe(1)
+    expect(t.leading.ALP).toBe(0)
+  })
+})

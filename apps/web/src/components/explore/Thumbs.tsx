@@ -1,6 +1,7 @@
 import { countedRgb } from '../../derive/colour'
 import { shareRgb } from '../../derive/oneNation'
 import { css, usePalette } from '../../theme/theme'
+import { pointsAttr, taperArrow } from './arrows/taper'
 
 /** Small static thumbnails for the Explore cards: drawn in code from the theme's colours, so they follow both themes (no screenshots to go stale). */
 const hex = (cx: number, cy: number, r: number) =>
@@ -16,19 +17,32 @@ const CELLS: [number, number][] = [
 ]
 
 export function ArrowsThumb() {
-  // A handful of hexes, three with arrows (red toward Labor, blue toward the Coalition) and two dots.
-  const ink = (c: string) => ({ stroke: `var(${c})`, strokeWidth: 2.4, strokeLinecap: 'round' as const, fill: 'none' })
+  // The lens's own arrow (taperArrow, 30 degrees up) in each hex: red toward Labor (up-left), blue toward the Coalition (up-right),
+  // centred on the hex so it stays inside. Plus one party-coloured triangle (a biggest-mover mark) and two dots, as in the real view.
+  const arrows: [number, number, 'alp' | 'lib'][] = [
+    [38, 18, 'alp'], [47, 33, 'alp'], [38, 48, 'alp'],
+    [74, 18, 'lib'], [65, 33, 'lib'], [56, 48, 'lib'],
+  ]
+  const LEN = 12
+  const cos = Math.cos((30 * Math.PI) / 180)
+  const sin = Math.sin((30 * Math.PI) / 180)
   return (
     <svg viewBox="0 0 96 64" className="xthumb" aria-hidden focusable="false">
       {CELLS.map(([x, y]) => (
         <polygon key={`${x}-${y}`} points={hex(x, y, 9.4)} fill="var(--map-no-result)" stroke="var(--map-edge)" strokeWidth="1" />
       ))}
-      <path d="M43 20 L33 14 M33 14 l5.5 0.2 M33 14 l2.2 5" {...ink('--party-alp')} />
-      <path d="M52 35 L42 29 M42 29 l5.5 0.2 M42 29 l2.2 5" {...ink('--party-alp')} />
-      <path d="M61 50 L71 44 M71 44 l-5.5 0.2 M71 44 l-2.2 -5" {...ink('--party-lib')} />
-      <path d="M68 20 L78 14 M78 14 l-5.5 0.2 M78 14 l-2.2 -5" {...ink('--party-lib')} />
+      {arrows.map(([x, y, p]) => {
+        const dir = p === 'alp' ? -1 : 1
+        // The tail sits half an arrow back from the centre, so the whole arrow is centred in its hex.
+        return (
+          <g key={`a${x}-${y}`} transform={`translate(${x - (dir * LEN * cos) / 2} ${y + (LEN * sin) / 2})`}>
+            <polygon points={pointsAttr(taperArrow(LEN, dir, true))} fill={`var(--party-${p})`} />
+          </g>
+        )
+      })}
+      <polygon points="56,13.5 60,21 52,21" fill="var(--party-onp)" />
+      <circle cx="20" cy="18" r="2.2" fill="var(--color-text-subtle)" />
       <circle cx="20" cy="48" r="2.2" fill="var(--color-text-subtle)" />
-      <circle cx="74" cy="48" r="2.2" fill="var(--color-text-subtle)" />
     </svg>
   )
 }

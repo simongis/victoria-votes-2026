@@ -247,52 +247,69 @@ describe('the faded band (VE-93): every faded seat sits near the paper', () => {
   }
 })
 
-describe('seatPaint under Gains (VE-156)', () => {
-  const changed = seat({ state: 'firm', changing: true, base: 'LIB' })
-  const held = seat({ state: 'firm', changing: false, base: 'ALP' })
-  it('draws a changed seat in the new holder colour, lifted (gain), at the Leader step', () => {
-    const p = seatPaint(changed, st(), 'gains', pal, true)
-    expect(p.rgb).toEqual([255, 0, 0])
-    expect(p.gain).toBe(true)
-    // a Likely lead (ADR 0033) is the Likely step (never the faint Early step), so it stands out all night
-    const early = seatPaint(seat({ state: 'leading', pct: 30, changing: true, likely: true }), st(), 'gains', pal, true)
-    expect(early.rgb).toEqual([255, 42, 42])
-    expect(early.gain).toBe(true)
-  })
-  it('tints an unchanged seat towards its holder, not grey, and does not lift it', () => {
-    const p = seatPaint(held, st(), 'gains', pal, true)
-    // paper is black here, so GAINS_KEEP of the party colour is left
-    expect(p.rgb).toEqual([Math.round(255 * GAINS_KEEP), 0, 0])
-    expect(p.gain).toBeUndefined()
-    expect(p.lit).toBe(false)
-  })
-  it('keeps only the tapped party gains lifted; other changed seats read as unchanged', () => {
-    expect(seatPaint(changed, st(), 'gains', pal, true, false, 'ALP').gain).toBe(true)
-    const other = seatPaint(changed, st(), 'gains', pal, true, false, 'GRN')
-    expect(other.gain).toBeUndefined()
-    expect(other.rgb).toEqual([Math.round(255 * GAINS_KEEP), 0, 0])
-  })
-  it('draws a changed seat below the early-lead bar as a tint of its holder, so the colour does not name the early leader (VE-166)', () => {
-    // ADR 0033: 60% counted but not Likely (the margin or the preferences fall short) is still below the bar.
-    const early = seat({ state: 'leading', pct: 60, changing: true, base: 'LIB', leader: 'ALP' })
-    const p = seatPaint(early, st(), 'gains', pal, true)
-    expect(p.gain).toBeUndefined()
-    // LIB is the holder; the paper is black here so GAINS_KEEP of the Liberal colour is left, and it differs from the Labor tint
-    expect(p.rgb).toEqual(gainsTintRgb('LIB', pal))
-    expect(p.rgb).not.toEqual(gainsTintRgb('ALP', pal))
-    // once Likely it lifts, and a firm seat lifts whatever the count
-    expect(seatPaint(seat({ state: 'leading', pct: 30, changing: true, base: 'LIB', likely: true }), st(), 'gains', pal, true).gain).toBe(true)
-    expect(seatPaint(seat({ state: 'firm', pct: 10, changing: true, base: 'LIB' }), st(), 'gains', pal, true).gain).toBe(true)
-  })
-  it('a shown gain filtered out by a tapped party still tints by its leader, as before', () => {
-    const shown = seat({ state: 'firm', changing: true, base: 'LIB', leader: 'ALP' })
-    expect(seatPaint(shown, st(), 'gains', pal, true, false, 'GRN').rgb).toEqual(gainsTintRgb('ALP', pal))
-  })
-  it('a seat with no figures takes the pale empty fill (VE-254: the no-result grey faded towards the paper)', () => {
+describe('seatPaint under Changing hands (VE-326: change only, three states)', () => {
+  // Dark paper (the test palette above: paper black) and the light civic paper, so the rules hold on either ground.
+  const light = readPalette((n) => ({ '--map-paper': '#f6f4ef', '--map-no-result': '#d0d4d9' })[n] ?? '')
+  const papers = [['dark', pal], ['light', light]] as const
+  const changed = seat({ leader: 'LIB', base: 'ALP', state: 'firm', changing: true })
+  const ahead = seat({ leader: 'LIB', base: 'ALP', state: 'leading', pct: 27, changing: true })
+  const held = seat({ leader: 'ALP', base: 'ALP', state: 'firm', changing: false })
+  for (const [name, p] of papers) {
+    describe(`on ${name} paper`, () => {
+      it('changed hands: solid new-party colour, lifted (gain), no dash', () => {
+        const c = seatPaint(changed, st(), 'gains', p, true)
+        expect(c.rgb).toEqual(p.party.LIB)
+        expect(c.gain).toBe(true)
+        expect(c.dash).toBeUndefined()
+      })
+      it('a Likely lead is the Likely step, never the faint Early step', () => {
+        const c = seatPaint(seat({ leader: 'ALP', base: 'LIB', state: 'leading', pct: 30, changing: true, likely: true }), st(), 'gains', p, true)
+        expect(c.gain).toBe(true)
+        expect(c.rgb).not.toEqual(gainsTintRgb('ALP', p))
+      })
+      it('another party ahead, not settled: pale tint of the leader with a dashed edge in the holder colour, not lifted', () => {
+        const c = seatPaint(ahead, st(), 'gains', p, true)
+        expect(c.rgb).toEqual(gainsTintRgb('LIB', p))
+        expect(c.dash).toBe('ALP')
+        expect(c.gain).toBeUndefined()
+      })
+      it('holding: the neutral grey, not the holder tint, no dash and no stripes', () => {
+        const c = seatPaint(held, st(), 'gains', p, true)
+        expect(c.rgb).toEqual(p.noResult)
+        expect(c.rgb).not.toEqual(gainsTintRgb('ALP', p))
+        expect(c.dash).toBeUndefined()
+        expect(c.gain).toBeUndefined()
+        expect(c.empty).toBeUndefined()
+        expect(c.lit).toBe(false)
+      })
+      it('no figures: the striped pale fill, distinct from the holding grey', () => {
+        const c = seatPaint(seat({ leader: null, state: 'none', tcp: null }), st(), 'gains', p, true)
+        expect(c.empty).toBe(true)
+        expect(c.rgb).not.toEqual(p.noResult)
+      })
+      it('a tapped party keeps its own changed and ahead seats; every other seat drops to grey', () => {
+        expect(seatPaint(changed, st(), 'gains', p, true, false, 'LIB').gain).toBe(true)
+        expect(seatPaint(ahead, st(), 'gains', p, true, false, 'LIB').dash).toBe('ALP')
+        for (const s of [changed, ahead]) {
+          const c = seatPaint(s, st(), 'gains', p, true, false, 'GRN')
+          expect(c.rgb).toEqual(p.noResult)
+          expect(c.gain).toBeUndefined()
+          expect(c.dash).toBeUndefined()
+        }
+      })
+    })
+  }
+  it('a dark-paper no-figures seat is the no-result grey faded towards the paper (VE-254)', () => {
     expect(seatPaint(seat({ leader: null, state: 'none', tcp: null }), st(), 'gains', pal, true).rgb).toEqual([71, 71, 71])
   })
-  it('a seat outside a tally pick fades as everywhere else and is not lifted', () => {
+  it('a seat outside a tally pick fades as everywhere else and is neither lifted nor dashed', () => {
     expect(seatPaint(changed, st(), 'gains', pal, false, true).gain).toBeUndefined()
+    expect(seatPaint(ahead, st(), 'gains', pal, false, true).dash).toBeUndefined()
+  })
+  it('the pair may be the wrong two (VE-224): ahead, never changed', () => {
+    const c = seatPaint(seat({ leader: 'LIB', base: 'ALP', state: 'firm', changing: true, pairDoubt: true }), st(), 'gains', pal, true)
+    expect(c.gain).toBeUndefined()
+    expect(c.dash).toBe('ALP')
   })
 })
 

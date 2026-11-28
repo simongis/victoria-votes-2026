@@ -56,6 +56,31 @@ describe('buildReadout, other seats still too early', () => {
   })
 })
 
+describe('VE-329: why a seat has no arrow', () => {
+  const plain = (r: ReturnType<typeof buildReadout>) => r.why?.map((p) => p.text).join('')
+  it('names the counted pair and the biggest first-preference change, in party codes', () => {
+    const s = seat(fp({ IND: 30, LIB: 40, ALP: 10 }), { tcp: { a: 'LIB', b: 'IND' } as Seat['tcp'] })
+    const r = buildReadout({ kind: 'other', seat: s }, { ALP: 25.1, LIB: 34, IND: 24.4 })
+    expect(plain(r)).toBe('No arrow: VEC counting LIB v IND, not Labor v Coalition. Biggest change: LAB -15.1 on first preferences.')
+    expect(r.why!.filter((p) => p.party).map((p) => p.party)).toEqual(['LIB', 'IND', 'ALP'])
+  })
+  it('leaves off the biggest change when no party has moved', () => {
+    const s = seat(fp({ GRN: 30, ONP: 20 }))
+    const r = buildReadout({ kind: 'other', seat: s }, { GRN: 30, ONP: 20 })
+    expect(plain(r)).toBe('No arrow: VEC counting GRN v ON, not Labor v Coalition.')
+  })
+  it('says too early to compare, with no pair line, for a seat below the minimum', () => {
+    const r = buildReadout({ kind: 'other', seat: seat(fp({ ALP: 40 }), { pct: 3 }) }, { ALP: 44 })
+    expect(r.why).toBeNull()
+    expect(r.note).toMatch(/^Too early to compare/)
+  })
+  it('gives arrows and different-contest seats no such line', () => {
+    const s = seat(fp({ ALP: 40, LIB: 45 }), { tcp: { a: 'ALP', b: 'LIB' } as Seat['tcp'] })
+    expect(buildReadout({ kind: 'arrow', seat: s, toward: 'COA', pts: -2 }, undefined).why).toBeNull()
+    expect(buildReadout({ kind: 'changed', seat: s }, undefined).why).toBeNull()
+  })
+})
+
 describe('VE-285: a Labor v Coalition seat with a different pair in 2022', () => {
   it('says so in the readout note', () => {
     const r = buildReadout({ kind: 'changed', seat: seat(fp({ ALP: 40, NAT: 30 })) }, { ALP: 44, LIB: 30 })

@@ -64,12 +64,14 @@ describeIfReplay('Likely and Changing hands across the 2022 replay (ADR 0033)', 
     return { calls, wrong, seats: [...seats].sort() }
   }
 
-  it('makes no wrong Likely call (it made 288 before, in 11 seats)', () => {
+  it('makes no wrong Likely call (it made 216 before, ADR 0041)', () => {
     const before = tally(likelyBefore)
     const after = tally((s) => s.likely)
     console.log(`Likely or certain seat-ticks, before: ${before.calls}, Likely for the eventual loser: ${before.wrong} (${before.seats.join(', ')})`)
     console.log(`Likely or certain seat-ticks, after: ${after.calls}, Likely for the eventual loser: ${after.wrong} (${after.seats.join(', ')})`)
-    expect(before.wrong).toBeGreaterThan(250)
+    // ADR 0041 (VE-322): 289 before that rule, 216 after. All 73 dropped seat-ticks are Shepparton, where the VEC's counted
+    // pair left out the first-preference leader, so the leader became the first-preference leader (the Nationals, who won).
+    expect(before.wrong).toBeGreaterThanOrEqual(216)
     expect(after.wrong).toBe(0)
   })
 

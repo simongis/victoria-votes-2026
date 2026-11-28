@@ -23,16 +23,16 @@ export const GAINS_FROM_COUNTED_PCT = 20
 export const GAINS_WAIT = 'Gains shows once about 20% is counted'
 
 /**
- * How much of an unchanged seat's party colour is kept over the paper (VE-156, FB-189): a quiet, even background that still says who holds
- * each seat, well behind the changed seats' Likely or full colour. 0.2 left Liberal and Nationals 10 apart (Delta E 76); 0.32 is the
+ * How much of a party's colour is kept over the paper for a seat another party leads but has not settled (VE-326; it was the
+ * unchanged seats' holder tint, VE-156, FB-189, which are now the neutral grey): well behind the changed seats' Likely or full colour. 0.2 left Liberal and Nationals 10 apart (Delta E 76); 0.32 is the
  * least that gives 15 apart and 12 from the no-result grey (VE-168, measured in colour.test.ts).
  */
 export const GAINS_KEEP = 0.32
 
 /**
  * The one predicate for "this seat is a gain on show" is `gainShown` (defined in list.ts so the rail can use it without an
- * import cycle). Below its bar a seat is drawn as its holder's tint like any unchanged seat, so the colour does not give an
- * early leader away.
+ * import cycle). Below its bar a seat another party leads is "ahead, not settled" (derive/changeWords.ts, VE-326): a pale
+ * tint of the leader with a dashed edge, never the solid colour of a change.
  */
 export { gainShown }
 

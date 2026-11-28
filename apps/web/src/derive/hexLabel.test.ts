@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DistrictStatic } from '@vic26/schema'
 import type { Seat } from './seats'
-import { GRACE_MS, SHOW_DELAY_MS, hexLabel, labelDelay } from './hexLabel'
+import { SHOW_DELAY_MS, hexLabel, labelDelay } from './hexLabel'
 
 const seat = (over: Partial<Seat> = {}): Seat =>
   ({ id: 1, name: 'Richmond', leader: 'ALP', state: 'leading', tcp: { a: 'ALP', b: 'LIB', pctA: 54.24 }, pct: 62.4, ...over }) as Seat
@@ -33,22 +33,17 @@ it('a declared seat has no counted figure on the hex, so the label leaves it out
   })
 })
 
-describe('labelDelay (VE-120)', () => {
-  it('waits a short beat on a fresh pointer hover', () => {
-    expect(labelDelay({ keyboard: false, now: 10_000, lastShownAt: 0 })).toBe(SHOW_DELAY_MS)
+describe('labelDelay (VE-120, VE-321)', () => {
+  it('waits 450 ms on a pointer hover, so the map shows first (Simon, 29 Nov)', () => {
+    expect(SHOW_DELAY_MS).toBe(450)
+    expect(labelDelay({ keyboard: false })).toBe(450)
   })
   it('shows at once on keyboard focus', () => {
-    expect(labelDelay({ keyboard: true, now: 10_000, lastShownAt: 0 })).toBe(0)
+    expect(labelDelay({ keyboard: true })).toBe(0)
   })
-  it('shows at once when the last label went away a moment ago (moving between neighbours)', () => {
-    expect(labelDelay({ keyboard: false, now: 10_000, lastShownAt: 10_000 - GRACE_MS + 1 })).toBe(0)
-  })
-  it('waits again once the grace has passed', () => {
-    expect(labelDelay({ keyboard: false, now: 10_000, lastShownAt: 10_000 - GRACE_MS - 1 })).toBe(SHOW_DELAY_MS)
-  })
-  it('keeps the delay in the usual 150 to 300 ms band', () => {
-    expect(SHOW_DELAY_MS).toBeGreaterThanOrEqual(150)
-    expect(SHOW_DELAY_MS).toBeLessThanOrEqual(300)
+  it('has no instant follow: the next seat waits the full delay too', () => {
+    // The old grace rule (VE-120) showed a neighbour's label at once; each seat now waits its own 450 ms.
+    expect(labelDelay({ keyboard: false })).toBe(SHOW_DELAY_MS)
   })
 })
 

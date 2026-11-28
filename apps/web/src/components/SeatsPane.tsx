@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import type { Seat } from '../derive/seats'
 import type { GeoCollection, SeatHexStatic } from '../data/types'
 import { css } from '../theme/theme'
@@ -8,9 +8,11 @@ import { projectSvg, ringsById } from '../views/geometry'
 import { useFx } from './Effects'
 import { onFill } from './map/ink'
 import { popStyle } from '../derive/focus'
+import { seatCard } from '../derive/seatCard'
 import { hexLabel } from '../derive/hexLabel'
 import type { Colour } from '../state/view'
 import { HexLabel, type HexAnchor } from './HexLabel'
+import { SeatCard } from './SeatCard'
 import { labelOn } from './explore/counted/label'
 
 /** FB-147: the % counted printed on each hexagon, in screen pixels so it stays quiet at any zoom (12 px wide, 10 px on a phone, as the Counted lens). */
@@ -31,6 +33,8 @@ interface Props {
   onSelect: (id: number | null) => void
   /** A seat ringed from outside the stage (a Gains card hovered or focused, VE-156): drawn with the hover ring. */
   ring?: number | null
+  /** VE-321: the seat card on hover (the main colour views). Off under a More ways lens, which has its own labels: the short label shows. */
+  seatCards?: boolean
 }
 
 /**
@@ -39,7 +43,7 @@ interface Props {
  * Hex geometry is addressed by district_id and coloured by the shared encoding, so a later transition layer can
  * morph between this and the map.
  */
-export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, colour, onSelect, ring = null }: Props) {
+export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, colour, onSelect, ring = null, seatCards = true }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   // Screen pixels per SVG unit, so a blur set in pixels (the map's) looks the same here. Read always: the Certainty blur and the Trust hatch both size in pixels.
@@ -122,9 +126,12 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
   // No ticks once every seat is declared (VE-166, FB-195); derived from the seats shown, so Rewind brings them back.
   const final = allDeclared(seats.values())
   const isGain = (id: number): boolean => paints.get(id)?.gain === true
-  const plain = hexes.shapes.filter((h) => h.id !== selected && !isGain(h.id))
+  // VE-326: a dashed "ahead, not settled" seat comes after the plain ones, so no neighbour's edge breaks its dashes.
+  const isAhead = (id: number): boolean => paints.get(id)?.dash !== undefined
+  const plain = hexes.shapes.filter((h) => h.id !== selected && !isGain(h.id) && !isAhead(h.id))
+  const dashed = hexes.shapes.filter((h) => h.id !== selected && isAhead(h.id))
   const lifted = hexes.shapes.filter((h) => h.id !== selected && isGain(h.id))
-  const ordered = [...plain, ...lifted, ...hexes.shapes.filter((h) => h.id === selected)]
+  const ordered = [...plain, ...dashed, ...lifted, ...hexes.shapes.filter((h) => h.id === selected)]
   // Under Certainty each blur band is a group with its own filter, blurred bands first so the sharp seats sit on top.
   const groups: { band: 0 | 1 | 2; items: typeof ordered }[] = certainty
     ? ([0, 1, 2] as const).map((band) => ({ band, items: ordered.filter((h) => (paints.get(h.id)?.band ?? 2) === band) }))
@@ -167,10 +174,11 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
           return (
             <Fragment key={h.id}>
             <polygon
-              className={`hex${selected === h.id ? ' hex--sel' : ''}${isGain(h.id) ? ' hex--gain' : ''}${s?.state === 'won' ? ' hex--won' : ''}${s?.leader ? '' : ' hex--empty'}`}
+              className={`hex${selected === h.id ? ' hex--sel' : ''}${isGain(h.id) ? ' hex--gain' : ''}${paints.get(h.id)?.dash ? ' hex--ahead' : ''}${s?.state === 'won' ? ' hex--won' : ''}${s?.leader ? '' : ' hex--empty'}`}
               data-district={h.id}
               points={h.points}
-              style={{ fill: css(paints.get(h.id)?.rgb ?? [255, 255, 255]) }}
+              // VE-326: another party ahead, not settled: the dashed edge takes the 2022 holder's colour.
+              style={{ fill: css(paints.get(h.id)?.rgb ?? [255, 255, 255]), ...(paints.get(h.id)?.dash ? { '--dash': `var(--party-${paints.get(h.id)!.dash!.toLowerCase()})` } : {}) } as CSSProperties}
               filter={isGain(h.id) ? 'url(#hex-lift)' : undefined}
               tabIndex={0}
               role="button"
@@ -273,7 +281,14 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
         )}
       </svg>
       {tip && tipSeat && !scrubbing && (
-        <HexLabel text={hexLabel(tipSeat, colour, seatHexes.features.find((f) => f.properties.district_id === tip.id)?.properties)} anchor={tip.anchor} bounds={tip.bounds} keyboard={tip.keyboard} />
+        // VE-321: the seat card (after the ABC's popup) in place of the three-line label, in the main colour views.
+        seatCards ? (
+          <HexLabel key={tip.id} anchor={tip.anchor} bounds={tip.bounds} keyboard={tip.keyboard}>
+            <SeatCard card={seatCard(tipSeat, colour, seatHexes.features.find((f) => f.properties.district_id === tip.id)?.properties)} />
+          </HexLabel>
+        ) : (
+          <HexLabel key={tip.id} text={hexLabel(tipSeat, colour, seatHexes.features.find((f) => f.properties.district_id === tip.id)?.properties)} anchor={tip.anchor} bounds={tip.bounds} keyboard={tip.keyboard} />
+        )
       )}
     </div>
   )
