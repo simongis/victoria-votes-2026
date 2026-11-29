@@ -3,6 +3,7 @@ import type { StatusAttributes } from '@vic26/schema'
 import type { ResultsSource } from '../data/source'
 import type { Statics, Timeline } from '../data/types'
 import { startPolling } from '../data/pollLoop'
+import { retryLoad } from '../data/retryLoad'
 import { isStatusRow, shouldFetch, type HeldStamp } from '../derive/status'
 
 export interface Results {
@@ -13,6 +14,8 @@ export interface Results {
   error: string | null
   /** A few words when polling is degraded (falling back to AGOL, or backing off), else null. Nothing shows at rest. */
   pollNote: string | null
+  /** The status table has been read once without failing (a row, or the empty table before the first publish). */
+  statusRead: boolean
 }
 
 export type StatusOutcome = 'row' | 'no-row-yet' | 'failed'
@@ -38,15 +41,19 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pollNote, setPollNote] = useState<string | null>(null)
+  const [statusRead, setStatusRead] = useState(false)
 
   useEffect(() => {
     let alive = true
-    source.statics().then(
-      (s) => alive && setStatics(s),
-      (e: unknown) => alive && setError(`Could not load the district shapes: ${String(e)}`),
+    // VE-338: a dropped first request is retried (2, 4, 8, then every 15 s) instead of leaving the map empty until a reload.
+    const load = retryLoad(
+      () => source.statics(),
+      (e) => alive && setError(`Could not load the district shapes: ${String(e)}`),
     )
+    void load.promise.then((s) => alive && setStatics(s))
     return () => {
       alive = false
+      load.cancel()
     }
   }, [source])
 
@@ -60,7 +67,10 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
       const outcome = readStatusOutcome(raw, sawRow)
       if (outcome === 'no-row-yet') {
         // Before the first live publish: no error, no retry note, keep polling for the first row.
-        if (alive) setError(null)
+        if (alive) {
+          setError(null)
+          setStatusRead(true)
+        }
         return { snapshotAt: null, state: null }
       }
       // A malformed row, or an empty table after a row was seen, is a failed read: everything on screen stays (hold last good).
@@ -70,6 +80,7 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
       const s = raw
       if (!alive) return { snapshotAt: null, state: null }
       sawRow = true
+      setStatusRead(true)
       setStatus(s)
       // A public build never fetches the figures behind a row that is not live data (hard rule 2).
       if (!(publicBuild && s.data_mode !== 'live') && shouldFetch(held, s)) {
@@ -100,5 +111,5 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
     }
   }, [source, publicBuild])
 
-  return { statics, status, timeline, error, pollNote }
+  return { statics, status, timeline, error, pollNote, statusRead }
 }

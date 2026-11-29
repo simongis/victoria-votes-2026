@@ -53,7 +53,7 @@ import { changeCounts } from './derive/changeWords'
 import { PARTY_NAMES } from './parties'
 import { gainShown, type RailFilter } from './derive/list'
 import { aboutVotes, stillToCountTotal, SEATS, blankSeat, headlineOf, seatsFromRows, statsOf, tallyOf, type Seat } from './derive/seats'
-import { notLiveMarker, staleLine, statusView } from './derive/status'
+import { emptyHeadline, notLiveMarker, staleLine, statusView } from './derive/status'
 import { nightWords } from './derive/nightWords'
 import { HEADLINE_MIN_PCT } from './derive/headline'
 import { DOUBT, inFocus, withFocus, withStatus, type Focus, type Picks } from './derive/focus'
@@ -158,7 +158,7 @@ export function App() {
   // `theme` is the trigger, not an input: the palette is read from the document's CSS tokens.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const palette = useMemo(() => documentPalette(), [theme])
-  const { statics, status, timeline, error, pollNote } = useResults(source, { publicBuild: PUBLIC_BUILD })
+  const { statics, status, timeline, error, pollNote, statusRead } = useResults(source, { publicBuild: PUBLIC_BUILD })
   // The shape comes from ?shape= (Map is the default and has no param), so a view can be shared.
   const [view, dispatch] = useReducer(viewReducer, initialView, (v) => ({ ...v, shape: shapeFromSearch(location.search), colour: colourFromSearch(location.search), places: placesFromSearch(location.search), booth: boothFromSearch(location.search) }))
   // Candidate lists by snapshotId:districtId, a few entries (see CAND_CACHE).
@@ -688,7 +688,7 @@ export function App() {
      <FxProvider value={fx}>
       <div className="app" style={{ ['--fx-scale' as string]: fx.scale }} data-mode={sv.mode} data-morph={morphing} data-shape={view.shape} data-colour={view.colour} data-places={placesOn} data-selected={view.selected !== null} data-rewind={view.rewindOpen ? 'open' : 'closed'} data-explore={lensOpen} data-time={time.state}>
         <TopBand
-          headline={showResults ? (tick ? headlineOf(tally) : 'Waiting for the first figures') : 'Results offline'}
+          headline={showResults ? (tick ? headlineOf(tally) : emptyHeadline(statusRead, status)) : 'Results offline'}
           tally={tally}
           seats={seats}
           inDoubt={stats.inDoubt}

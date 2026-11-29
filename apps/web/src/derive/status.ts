@@ -44,6 +44,16 @@ export function statusView(status: StatusAttributes | null, sourceKind?: 'replay
   return status.state === 'live' ? { mode: 'results', banner: message, dataLabel } : { mode: 'held', banner: message ?? PAUSED_TEXT, dataLabel }
 }
 
+/**
+ * The headline before any tick is on screen (VE-338). "Waiting for the first figures" is only true when the status
+ * table has no snapshot yet; while the status read or the figures behind a snapshot are still loading (or retrying
+ * after a dropped request) the words are a calm "Loading results…", so a slow start never reads as no data.
+ */
+export function emptyHeadline(statusRead: boolean, status: StatusAttributes | null): string {
+  if (!statusRead) return 'Loading results…'
+  return status?.snapshot_id ? 'Loading results…' : 'Waiting for the first figures'
+}
+
 /** Past this age a live row's ingested_at is worth a word on screen: the feed polls every few minutes. */
 export const STALE_AFTER_MS = 15 * 60_000
 

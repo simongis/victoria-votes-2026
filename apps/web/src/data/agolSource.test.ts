@@ -43,10 +43,22 @@ describe('AGOL source', () => {
     expect((await src.status())?.snapshot_id).toBe('s1')
   })
 
-  it('degrades to an empty timeline when district history is missing or errors', async () => {
-    const { fetchJson } = stub({ '5': { error: { code: 400, message: 'Invalid layer' } } })
-    const t = await createAgolSource({ url: URL_, fetchJson }).timeline()
-    expect(t.ticks).toEqual([])
+  it('VE-338: a failed history read rejects instead of returning an empty timeline, so the caller retries rather than holding nothing', async () => {
+    const { fetchJson } = stub({
+      '7': { features: [{ attributes: { state: 'live', data_mode: 'live', snapshot_id: 'a', snapshot_at: 1 } }] },
+      '5': { error: { code: 400, message: 'Invalid layer' } },
+    })
+    await expect(createAgolSource({ url: URL_, fetchJson }).timeline()).rejects.toThrow(/Invalid layer/)
+  })
+
+  it('VE-338: a failed status read inside timeline() rejects too', async () => {
+    const { fetchJson } = stub({ '7': { error: { code: 500, message: 'boom' } } })
+    await expect(createAgolSource({ url: URL_, fetchJson }).timeline()).rejects.toThrow(/boom/)
+  })
+
+  it('VE-338: an empty status table is still an empty timeline, not a failure', async () => {
+    const { fetchJson } = stub({ '7': { features: [] } })
+    expect((await createAgolSource({ url: URL_, fetchJson }).timeline()).ticks).toEqual([])
   })
 
   it('groups history rows into ticks in time order', async () => {

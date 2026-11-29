@@ -61,6 +61,10 @@
 @media (max-width: 1023px) {
   .band > .band__about { position: absolute; top: 5px; right: var(--space-2); z-index: 35; height: 26px; display: flex; align-items: center; }
   .band > .band__top { padding-right: 58px; } /* VE-308: a clear gap between the time pill and the About link */
+}
+/* VE-335: the pill stays on one line only from 601 px; below that it wraps between its words and the date (VE-254), because one
+   line plus the whole title does not fit a phone, and the title was shrunk under the gold rule beside the pill. */
+@media (min-width: 601px) and (max-width: 1023px) {
   .band .state-pill, .band .state-pill__time { white-space: nowrap; flex: none; }
 }
 

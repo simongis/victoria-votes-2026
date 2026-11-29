@@ -5,7 +5,7 @@ import { DOUBT, focusDetail, focusName, focusSummary, parseFocus, type Focus, ty
 import { OTHERS_KEY, contenderName, raceChips, raceHeadline, raceLanes, raceStatus, type Contender } from '../derive/tallyKey'
 import { noPreferencesYet } from '../derive/closest'
 import { HEADLINE_MIN_PCT, declaredOf, headlineParts, headlineText, legibleOn, shortHeadlineParts } from '../derive/headline'
-import { DECLARED_NOTICE, PROVISIONAL_NOTICE } from '../footer'
+import { DECLARED_NOTICE, MEDIA_CALLS_NOTE, PROVISIONAL_NOTICE } from '../footer'
 import { PARTY_NAMES } from '../parties'
 import { nightWords } from '../derive/nightWords'
 import { css, usePalette } from '../theme/theme'
@@ -168,6 +168,7 @@ export function AboutSheet({ className, pollNote, final, dataLabel }: { classNam
             {/* The VEC's own wording, verbatim (ADR 0015, 0017). */}
             <span className="key__notice" data-testid="provisional">{final ? DECLARED_NOTICE : PROVISIONAL_NOTICE}</span>
             {!final && <small>Figures can change until each seat is declared.</small>}
+            {!final && <small data-testid="about-media-calls">{MEDIA_CALLS_NOTE}</small>}
           </dd>
           {notLive && (
             <>
@@ -221,6 +222,7 @@ export function ReadingKey({ sourceNote, className, colourInfo, final, dataLabel
       {colourInfo && <div className="key__colour" data-testid="colour-info">{colourInfo}</div>}
       {/* VE-221 (B3): the one line on when seats settle; at Final there is nothing left to settle. */}
       {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones can take weeks.</p>}
+      {!final && <p data-testid="info-media-calls">{MEDIA_CALLS_NOTE}</p>}
       {/* VE-170: the colour rule is said once, in colourInfo above; the tick key below is all this adds. */}
       {!final && !marksDrawn && (
         <ul className="key">
@@ -324,7 +326,7 @@ export function TopBand(p: TopBandProps) {
   )
   const stepsFor = (parties: readonly PartyBucket[]): Steps => parties.reduce<Steps>((a, q) => { const c = counts.get(q); return c ? [a[0] + c[0], a[1] + c[1], a[2] + c[2]] : a }, [0, 0, 0])
   /** One name and count in the key. The phone shows the short name. */
-  const chip = (f: Focus, full: string, short: string | null, parties: readonly PartyBucket[], n: number, opts: { testId?: string; head?: boolean; wideOnlyAtZero?: boolean }) => (
+  const chip = (f: Focus, full: string, short: string | null, parties: readonly PartyBucket[], n: number, opts: { testId?: string; head?: boolean; wideOnlyAtZero?: boolean; /** VE-337: a lane says "leading" and how many the VEC has declared, so the count is not read as a media-style win. */ lead?: { declared: number } }) => (
     <button
       key={f}
       className={`tl__chip${opts.head ? ' tl__chip--head' : ''}${opts.wideOnlyAtZero && n === 0 ? ' tl__chip--wide-only' : ''}`}
@@ -345,6 +347,12 @@ export function TopBand(p: TopBandProps) {
         )}
       </span>
       <Count value={n} testId={opts.testId} />
+      {opts.lead && n > 0 && (
+        <span className="tl__lead">
+          <span className="tl__lead-word"> leading</span>
+          <span className="tl__lead-decl"> · {opts.lead.declared} declared</span>
+        </span>
+      )}
     </button>
   )
 
@@ -384,6 +392,8 @@ export function TopBand(p: TopBandProps) {
   const bits = rich ? (raceHeadline({ tally: p.tally, declared: declaredFor, countedPct: p.countedPct, allDeclared: declared, sure }) ?? headlineParts(p.tally, p.inDoubt, declaredFor, p.countedPct, declared, sure)) : [{ text: p.headline }]
   // VE-289: under the early-count gate the line stays "45 to win", matching the "Too early to call" headline.
   const race = raceStatus(p.tally, declaredFor, sure, p.countedPct)
+  // VE-337: declared-only states (a declared majority, Final) keep today's plain count.
+  const leadWords = !declared && race.kind !== 'majority'
   const topLane = Math.max(...lanes.map((c) => seatsOf2(c)))
   const scale = Math.max(LANE_SCALE, topLane)
   const raceCss = race.who ? css(legibleOn(pal.party[sideParty(race.who)], pal.paper)) : undefined
@@ -481,7 +491,7 @@ export function TopBand(p: TopBandProps) {
             const parties = LANE_PARTIES[c]
             return (
               <div key={c} className="tl__lane" data-lane={c} style={{ ["--lane-row" as string]: row + 1 }}>
-                {chip(c === 'COA' ? 'COA' : c, contenderName(c), null, parties, n, { testId: c === 'ALP' ? 'tally-alp' : c === 'COA' ? 'tally-coa' : c === 'ONP' ? 'tally-onp' : undefined, head: true })}
+                {chip(c === 'COA' ? 'COA' : c, contenderName(c), null, parties, n, { testId: c === 'ALP' ? 'tally-alp' : c === 'COA' ? 'tally-coa' : c === 'ONP' ? 'tally-onp' : undefined, head: true, lead: leadWords ? { declared: parties.reduce((a, q) => a + declaredFor[q], 0) } : undefined })}
                 <div className="tl__bar">{laneSegs[c].map((x) => seg(x, scale))}</div>
               </div>
             )

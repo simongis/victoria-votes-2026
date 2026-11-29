@@ -77,26 +77,50 @@ describe('startPolling', () => {
     stop()
   })
 
-  it('backs off after errors and resets on success', async () => {
-    let fail = true
+  it('backs off after errors and resets on success, once figures are held', async () => {
+    // The first check succeeds so figures are held; a snapshot long past keeps the tight window out of the arithmetic.
+    let fail = false
     const check = vi.fn(async () => {
       if (fail) throw new Error('boom')
-      return ok
+      return { snapshotAt: 0, state: 'live' as const }
     })
     const cycles: number[] = []
     const { doc } = fakeDoc()
     const stop = startPolling({ check, rand: () => 0, doc, onCycle: (e) => cycles.push(e) })
     await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(60_000) // 1 error: 60 s
+    fail = true
+    await vi.advanceTimersByTimeAsync(30_000)
     expect(check).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(119_999) // 2 errors: 120 s
+    await vi.advanceTimersByTimeAsync(59_999) // 1 error: 60 s
     expect(check).toHaveBeenCalledTimes(2)
-    fail = false
     await vi.advanceTimersByTimeAsync(1)
     expect(check).toHaveBeenCalledTimes(3)
-    await vi.advanceTimersByTimeAsync(30_000) // success: back to 30 s
+    await vi.advanceTimersByTimeAsync(119_999) // 2 errors: 120 s
+    expect(check).toHaveBeenCalledTimes(3)
+    fail = false
+    await vi.advanceTimersByTimeAsync(1)
     expect(check).toHaveBeenCalledTimes(4)
-    expect(cycles).toEqual([1, 2, 0, 0])
+    await vi.advanceTimersByTimeAsync(30_000) // success: back to 30 s
+    expect(check).toHaveBeenCalledTimes(5)
+    expect(cycles).toEqual([0, 1, 2, 0, 0])
+    stop()
+  })
+
+  it('VE-338: a failed first load retries after 2 s, then 4 s, and recovers without waiting for the 30 s poll', async () => {
+    let fail = true
+    const check = vi.fn(async () => {
+      if (fail) throw new Error('boom')
+      return ok
+    })
+    const { doc } = fakeDoc()
+    const stop = startPolling({ check, rand: () => 0, doc })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(check).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(check).toHaveBeenCalledTimes(2)
+    fail = false
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(check).toHaveBeenCalledTimes(3)
     stop()
   })
 

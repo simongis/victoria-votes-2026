@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StatusAttributes } from '@vic26/schema'
-import { isStatusRow, notLiveMarker, shouldFetch, staleLine, statusView } from './status'
+import { emptyHeadline, isStatusRow, notLiveMarker, shouldFetch, staleLine, statusView } from './status'
 
 const status = (over: Partial<StatusAttributes> = {}): StatusAttributes => ({
   state: 'live',
@@ -21,6 +21,21 @@ const status = (over: Partial<StatusAttributes> = {}): StatusAttributes => ({
   feed_phase: null,
   data_mode: 'live',
   ...over,
+})
+
+describe('emptyHeadline (VE-338)', () => {
+  it('says "Loading results…" until the first status read has finished', () => {
+    expect(emptyHeadline(false, null)).toBe('Loading results…')
+  })
+
+  it('keeps "Waiting for the first figures" when the status table has no row or no snapshot yet', () => {
+    expect(emptyHeadline(true, null)).toBe('Waiting for the first figures')
+    expect(emptyHeadline(true, status({ snapshot_id: null }))).toBe('Waiting for the first figures')
+  })
+
+  it('says "Loading results…" when the status row has a snapshot but its figures have not arrived, never "Waiting"', () => {
+    expect(emptyHeadline(true, status())).toBe('Loading results…')
+  })
 })
 
 describe('statusView', () => {

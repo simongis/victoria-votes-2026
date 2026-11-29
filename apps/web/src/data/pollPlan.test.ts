@@ -23,13 +23,26 @@ describe('nextDelay', () => {
     expect(nextDelay(input({ visible: false }))).toBe(5 * 60_000)
   })
 
-  it('backs off 2x per error up to 5 minutes, and resets at zero errors', () => {
-    expect(nextDelay(input({ errors: 1 }))).toBe(60_000)
-    expect(nextDelay(input({ errors: 2 }))).toBe(120_000)
-    expect(nextDelay(input({ errors: 3 }))).toBe(240_000)
-    expect(nextDelay(input({ errors: 4 }))).toBe(300_000)
-    expect(nextDelay(input({ errors: 40 }))).toBe(300_000)
-    expect(nextDelay(input({ errors: 0 }))).toBe(BASE_MS)
+  it('backs off 2x per error up to 5 minutes once figures are held, and resets at zero errors', () => {
+    const held = { snapshotAt: T0 - 10 * 60_000 }
+    expect(nextDelay(input({ ...held, errors: 1 }))).toBe(60_000)
+    expect(nextDelay(input({ ...held, errors: 2 }))).toBe(120_000)
+    expect(nextDelay(input({ ...held, errors: 3 }))).toBe(240_000)
+    expect(nextDelay(input({ ...held, errors: 4 }))).toBe(300_000)
+    expect(nextDelay(input({ ...held, errors: 40 }))).toBe(300_000)
+    expect(nextDelay(input({ ...held, errors: 0 }))).toBe(BASE_MS)
+  })
+
+  it('VE-338: before any figures are held a failed load retries within seconds, not after a minute', () => {
+    expect(nextDelay(input({ errors: 1 }))).toBe(2_000)
+    expect(nextDelay(input({ errors: 2 }))).toBe(4_000)
+    expect(nextDelay(input({ errors: 3 }))).toBe(8_000)
+    expect(nextDelay(input({ errors: 4 }))).toBe(15_000)
+    expect(nextDelay(input({ errors: 40 }))).toBe(15_000)
+  })
+
+  it('VE-338: a hidden tab still waits 5 minutes after a failed first load', () => {
+    expect(nextDelay(input({ visible: false, errors: 1 }))).toBe(300_000)
   })
 
   it('slows to 2 minutes when paused or offline (ADR 0009)', () => {

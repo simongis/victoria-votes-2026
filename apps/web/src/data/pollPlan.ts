@@ -12,6 +12,9 @@ export const BASE_MS = 30_000
 export const JITTER_MS = 15_000
 export const HIDDEN_MS = 5 * 60_000
 export const BACKOFF_CAP_MS = 5 * 60_000
+/** First-load retries (VE-338): 2, 4, 8 s, then every 15 s, until the first figures arrive. */
+export const FIRST_LOAD_BASE_MS = 2_000
+export const FIRST_LOAD_CAP_MS = 15_000
 export const SLOW_STATE_MS = 2 * 60_000
 /** VEC refresh cadence on election weekend. */
 export const FEED_MS = 5 * 60_000
@@ -52,7 +55,13 @@ export function nextDelay({ now, snapshotAt, visible, errors, state, rand }: Pol
 
   // Slower conditions always win over the tight window.
   if (!visible) delay = Math.max(delay, HIDDEN_MS)
-  if (errors > 0) delay = Math.max(delay, Math.min(BACKOFF_CAP_MS, BASE_MS * 2 ** errors))
+  if (errors > 0) {
+    // VE-338: with nothing on screen yet, one failed read (a rate-limited or dropped first AGOL query) must not leave the
+    // page blank for a minute or more, so the first load retries quickly. With figures held the slow backoff is kinder.
+    const wait = snapshotAt === null ? Math.min(FIRST_LOAD_CAP_MS, FIRST_LOAD_BASE_MS * 2 ** (errors - 1)) : Math.min(BACKOFF_CAP_MS, BASE_MS * 2 ** errors)
+    delay = Math.max(snapshotAt === null ? 0 : delay, wait)
+    if (!visible) delay = Math.max(delay, HIDDEN_MS)
+  }
   return Math.round(delay)
 }
 

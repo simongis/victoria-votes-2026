@@ -1,8 +1,8 @@
 /**
  * AGOL results source: the public view vic26election_view (ADR 0004), read-only and anonymous, queried by the
  * schema's layer ids over plain REST so no ArcGIS module loads for data. Today the view holds only the static
- * layers, so statics() and status() are what matter; timeline() degrades to empty when district_history has
- * nothing (or is missing), which the shell shows as "no figures yet".
+ * layers, so statics() and status() are what matter; timeline() is empty when the status row has no snapshot yet
+ * (which the shell shows as "no figures yet") and rejects when a read fails, so the caller retries (VE-338).
  */
 import {
   LAYERS,
@@ -136,17 +136,15 @@ export function createAgolSource({
       // Timeline, Rewind and the sparkline all read this one bounded set. History is written before the status row
       // (hard rule 5), so after a part-failed publish the layer holds rows for a snapshot status has not confirmed: read
       // only up to the status row's snapshot_at, and drop anything beyond it that comes back anyway (VE-163).
-      let all: DistrictHistoryRow[]
-      try {
-        const confirmed = (lastRow ?? (await agolStatus()))?.snapshot_at
-        if (confirmed === null || confirmed === undefined) return { ticks: [], rows: [] }
-        const upTo = `snapshot_at <= ${timestampLiteral(Math.ceil(confirmed / 1000) * 1000)}`
-        all = (await rows<DistrictHistoryRow>(LAYERS.district_history.id, { where: upTo, orderByFields: 'snapshot_at' })).filter(
-          (r) => r.snapshot_at <= confirmed,
-        )
-      } catch {
-        return { ticks: [], rows: [] }
-      }
+      // VE-338: a failed read rejects. It used to return an empty timeline, which useResults took as "loaded" and then did
+      // not re-fetch until the next snapshot (5 minutes or more), leaving the page on "Waiting for the first figures".
+      // Rejecting leaves the caller's held stamp unset, so the poll loop retries within seconds.
+      const confirmed = (lastRow ?? (await agolStatus()))?.snapshot_at
+      if (confirmed === null || confirmed === undefined) return { ticks: [], rows: [] }
+      const upTo = `snapshot_at <= ${timestampLiteral(Math.ceil(confirmed / 1000) * 1000)}`
+      const all = (await rows<DistrictHistoryRow>(LAYERS.district_history.id, { where: upTo, orderByFields: 'snapshot_at' })).filter(
+        (r) => r.snapshot_at <= confirmed,
+      )
       const statics = await this.statics()
       // VE-247: the layer's static enrolment is the 2022 baseline, so the statewide figure uses each seat's 2026 enrolment
       // worked back from its own pct_counted (votes-weighted), and the newest tick takes the status row's votes_counted_pct

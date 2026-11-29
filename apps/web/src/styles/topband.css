@@ -203,15 +203,21 @@
    title, and the pill may wrap between its words and its time (the time itself never breaks). The band is as tall as its rows. */
 @media (max-width: 600px) {
   .band__top { height: auto; min-height: 26px; align-items: center; }
-  .band__id { flex-direction: column; align-items: flex-start; gap: 2px; flex: 0 1 auto; }
+  /* VE-335: min-content keeps the nowrap title whole (large text sized it past its share, so the gold rule beside the state pill cut through it), and the badge may wrap onto a second line rather than run under the rule. */
+  .band__id { flex-direction: column; align-items: flex-start; gap: 2px; flex: 0 1 auto; min-width: min-content; }
   .band__id .badge__more { display: inline; }
-  .badge { line-height: 1.3; }
+  .badge { line-height: 1.3; white-space: normal; }
   .band__state { flex: 0 1 auto; min-width: 0; }
   .state-pill { display: inline-block; max-width: 100%; text-align: center; white-space: normal; padding: 2px 8px; line-height: 1.25; }
   .state-pill__time { white-space: nowrap; }
   /* pre (set above to keep the space before the time) would stop the pill wrapping between its words and the time. */
   .state-pill__short { white-space: normal; }
   .state-pill__dot { display: inline-block; vertical-align: 0; }
+}
+/* VE-335: on the narrowest phones (iPhone SE, 320 px) the whole title plus the pill's unbroken date no longer fit one row, so the date
+   may wrap between its words too; the title keeps its full width and the gold rule stays clear of it. */
+@media (max-width: 380px) {
+  .state-pill__time { white-space: normal; }
 }
 
 /* VE-269: before the first figures the lanes stay as visible empty tracks waiting to fill, named but with no counts, and the
@@ -224,3 +230,7 @@
    context) covered it on desktop. While a popover is open (it is only in the DOM then) the band rises to the popover level;
    at rest nothing changes, so the panel, rail lens and sheets keep their order. */
 .band:has(.info__pop) { z-index: var(--z-popover); }
+
+/* VE-337: the lane words. "leading" stays on a phone; the declared count is for roomier screens. */
+.tl__lead { font-weight: 400; font-size: 0.85em; }
+@media (max-width: 1023px) { .tl__lead-decl { display: none; } }
