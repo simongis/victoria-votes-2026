@@ -11,7 +11,7 @@ import { countedLabel } from './label'
 import { bandLabel } from '../../lenspanel/counted'
 import { countedWord, isFinal } from '../../../derive/turnout'
 import { hexView, mapView, useSize, type View } from '../stageGeom'
-import { useFinerTier, useStageZoom } from '../useStageZoom'
+import { HEX_ZOOM, useFinerTier, useStageZoom } from '../useStageZoom'
 import { LensZoom } from '../LensZoom'
 
 /** Map and Hex only: a ranked strip adds nothing to "how much is counted". */
@@ -48,9 +48,9 @@ export default function CountedLens({ seats, statics, mode, title, onMode }: Len
 
   const view: View | null = useMemo(() => (shown === 'hex' ? hexView(statics) : tier ? mapView(tier, statics, false) : null), [shown, tier, statics])
   const active = hover ?? sticky
-  // VE-327: the Map zooms and pans as the main map does; the Hex stays whole, as the main Hex does.
-  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: shown === 'map' && view ? view.vb : null, unit: tier?.tick ?? 1 })
-  useFinerTier(tier, setTier, zoom.res)
+  // VE-327: the Map zooms and pans as the main map does. VE-345: the Hex pinches and drags too, by touch only, as the main Hex does.
+  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: view ? view.vb : null, unit: tier?.tick ?? 1, mode: shown, ...(shown === 'hex' ? HEX_ZOOM : {}) })
+  useFinerTier(tier, setTier, shown === 'map' ? zoom.res : null)
   // Labels are sized in screen pixels, so they stay quiet whatever the viewBox zoom.
   const ppu = (view && size.w > 0 && size.h > 0 ? Math.min(size.w / view.vb[2], size.h / view.vb[3]) : 1) * zoom.k
   const idOf = (t: EventTarget | null): number | null => {
@@ -124,7 +124,7 @@ export default function CountedLens({ seats, statics, mode, title, onMode }: Len
         ) : (
           <p className="explore-lens__loading" role="status">Loading...</p>
         )}
-        {shown === 'map' && view && <LensZoom zoom={zoom} />}
+        {view && <LensZoom zoom={zoom} touchOnly={shown === 'hex'} />}
         {active !== null && activeSeat && (
           <div className="arrows__pill" role="status" data-testid="counted-pill">
             {pill}

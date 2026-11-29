@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import type { Seat } from '../derive/seats'
 import type { GeoCollection, SeatHexStatic } from '../data/types'
 import { css } from '../theme/theme'
@@ -14,6 +14,9 @@ import type { Colour } from '../state/view'
 import { HexLabel, type HexAnchor } from './HexLabel'
 import { SeatCard } from './SeatCard'
 import { labelOn } from './explore/counted/label'
+import { HEX_MAX_ZOOM, useStageZoom } from './explore/useStageZoom'
+import { LensZoom } from './explore/LensZoom'
+import type { Frame } from './map/camera'
 
 /** FB-147: the % counted printed on each hexagon, in screen pixels so it stays quiet at any zoom (12 px wide, 10 px on a phone, as the Counted lens). */
 const NUM_PX = { wide: 12, narrow: 10 } as const
@@ -48,18 +51,18 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
   const svgRef = useRef<SVGSVGElement>(null)
   // Screen pixels per SVG unit, so a blur set in pixels (the map's) looks the same here. Read always: the Certainty blur and the Trust hatch both size in pixels.
   const [scale, setScale] = useState(1)
+  const readScale = useCallback(() => {
+    const k = svgRef.current?.getScreenCTM()?.a
+    if (k && Number.isFinite(k) && k > 0) setScale(k)
+  }, [])
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return
-    const read = () => {
-      const k = svg.getScreenCTM()?.a
-      if (k && Number.isFinite(k) && k > 0) setScale(k)
-    }
-    read()
-    const ro = new ResizeObserver(read)
+    readScale()
+    const ro = new ResizeObserver(readScale)
     ro.observe(svg)
     return () => ro.disconnect()
-  }, [])
+  }, [readScale])
 
   const hexes = useMemo(() => {
     const rings = ringsById(seatHexes)
@@ -79,8 +82,27 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
       return { id, points: pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '), cx, cy, r: rad }
     })
     const pad = 3
-    return { shapes, viewBox: `${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}` }
+    const frame: Frame = [minX - pad, minY - pad, maxX - minX + 2 * pad, maxY - minY + 2 * pad]
+    return { shapes, frame, viewBox: frame.join(' ') }
   }, [seatHexes])
+
+  // VE-345 (Simon, 29 Nov: "I want to" zoom every map on a phone): the Hex pinches and drags as the More ways maps do, by
+  // touch only, so a desktop's mouse, hover cards and clicks are as before. Strokes are non-scaling; pixel-sized marks
+  // follow `scale`, read again as the zoom moves.
+  const zoom = useStageZoom({ stage: rootRef, svg: () => svgRef.current, base: hexes.frame, maxZoom: HEX_MAX_ZOOM, touchOnly: true })
+  useEffect(readScale, [zoom.k, readScale])
+  // The pane stays mounted under the Map: going back to the Map leaves the Hex whole for next time (and for the flight).
+  const resetZoom = useRef(zoom.reset)
+  useLayoutEffect(() => {
+    resetZoom.current = zoom.reset
+  })
+  useEffect(() => {
+    const pane = rootRef.current?.closest<HTMLElement>('.pane')
+    if (!pane) return
+    const mo = new MutationObserver(() => pane.dataset['active'] === 'false' && resetZoom.current())
+    mo.observe(pane, { attributes: true, attributeFilter: ['data-active'] })
+    return () => mo.disconnect()
+  }, [])
 
   // The hover label (VE-107): mouse hover or keyboard focus only, never touch (a tap selects), and not while the Rewind
   // scrubber is being dragged. The anchor is the hexagon's box in the pane, so the label follows from hex to hex.
@@ -280,6 +302,7 @@ export function SeatsPane({ seatHexes, seats, paints, certainty, selected, pop, 
           </g>
         )}
       </svg>
+      <LensZoom zoom={zoom} touchOnly />
       {tip && tipSeat && !scrubbing && (
         // VE-321: the seat card (after the ABC's popup) in place of the three-line label, in the main colour views.
         seatCards ? (

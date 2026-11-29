@@ -24,7 +24,7 @@ import { locateSeat, type GeoLike } from './locate'
 import { hexView, mapView, type Item, type View } from '../stageGeom'
 import { VIC_OUTLINE_PATH, VIC_OUTLINE_VIEWBOX } from '../../map/vicOutline'
 import { frameFor, tweenFrame, type Frame } from './framing'
-import { useStageZoom } from '../useStageZoom'
+import { HEX_ZOOM, useStageZoom } from '../useStageZoom'
 import { LensZoom } from '../LensZoom'
 import { NEAREST, SIMILAR_CREDIT, awayLine, bandOf, kmBetween, nearest, rankOf, rowLabel } from './similarity'
 import { T, clearOverlays, drawGen, makeOverlays, paintLeaders, setHot, type Overlays, type ThreadView } from './threads'
@@ -253,7 +253,10 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
     lastViewRef.current = view
     const from = frameRef.current
     const off = document.documentElement.dataset['motion'] === 'off'
-    if (!sameView || !from || off || shown === 'hex') apply(goal)
+    // VE-345: the Hex is never framed, so a pick there keeps the reader's own pinch zoom; only a new view starts whole.
+    if (shown === 'hex') {
+      if (!sameView || !from) apply(goal)
+    } else if (!sameView || !from || off) apply(goal)
     else stopTween.current = tweenFrame(from, goal, 380, apply)
     return () => stopTween.current?.()
   }, [view, shown, picked, near, zoomedOut, byId, tier, peekH, keyH])
@@ -339,9 +342,12 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
   const zoom = useStageZoom({
     stage: stageRef,
     svg: () => baseRef.current,
-    base: shown === 'map' && view ? view.vb : null,
+    base: view ? view.vb : null,
     unit: tier?.tick ?? 1,
     own: { current: () => frameRef.current ?? view?.vb ?? [0, 0, 1, 1], apply: putFrame },
+    // VE-345: the Hex pinches and drags too, by touch only, as the main Hex does.
+    mode: shown,
+    ...(shown === 'hex' ? HEX_ZOOM : {}),
   })
 
   const kmTo = (id: number): number | null => {
@@ -444,7 +450,7 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
                   {zoomedOut ? 'Zoom to these seats' : 'All of Victoria'}
                 </button>
               )}
-              {shown === 'map' && <LensZoom zoom={zoom} />}
+              <LensZoom zoom={zoom} touchOnly={shown === 'hex'} />
               <p className="similar__hover" aria-hidden="true" data-testid="similar-hover">{hoverText}</p>
               {me && (
                 <ul className="similar__legend" aria-hidden="true" data-testid="similar-legend">

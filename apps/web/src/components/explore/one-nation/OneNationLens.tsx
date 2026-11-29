@@ -11,7 +11,7 @@ import { partyRows } from '../../lenspanel/party'
 import type { LensProps } from '../lenses'
 import { LensBar } from '../LensBar'
 import { hexView, mapView, useSize, type View } from '../stageGeom'
-import { useFinerTier, useStageZoom } from '../useStageZoom'
+import { HEX_ZOOM, useFinerTier, useStageZoom } from '../useStageZoom'
 import { LensZoom } from '../LensZoom'
 import { BandsKey, BandsView } from './BandsView'
 import { FlowKey, FlowView } from './FlowView'
@@ -176,10 +176,11 @@ export default function OneNationLens({ seats, statics, mode, title, onMode, onS
   )
 
   const top: Top = flowOn && flowOk ? 'flow' : topOf(mode)
-  // VE-327 (Simon, 29 Nov: "I can't zoom in on the map"): the vote Map zooms and pans as the main map does; the Hex and the charts stay whole.
-  const zoomOn = top === 'vote' && shape === 'map' && ready !== null && view !== null
-  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: zoomOn ? view.vb : null, unit: tier?.tick ?? 1 })
-  useFinerTier(tier, setTier, zoom.res)
+  // VE-327 (Simon, 29 Nov: "I can't zoom in on the map"): the vote Map zooms and pans as the main map does. VE-345: the Hex
+  // pinches and drags too, by touch only, as the main Hex does; the charts stay whole.
+  const zoomOn = top === 'vote' && ready !== null && view !== null
+  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: zoomOn ? view.vb : null, unit: tier?.tick ?? 1, mode: shape, ...(shape === 'hex' ? HEX_ZOOM : {}) })
+  useFinerTier(tier, setTier, shape === 'map' ? zoom.res : null)
   // The side panel ranks the split while this view is open (it reads it from the store), and goes back to the party ranking after.
   const shownFlow = top === 'flow' ? flow?.rows ?? null : null
   useEffect(() => {
@@ -330,7 +331,7 @@ export default function OneNationLens({ seats, statics, mode, title, onMode, onS
             <BandsView final={final} bands={bands} rows={byId} measure={measure} base={base} max={max} partyName={name} names={names} words={wordsFor} pal={pal} pick={pick} />
           )}
         </div>
-        {zoomOn && <LensZoom zoom={zoom} />}
+        {zoomOn && <LensZoom zoom={zoom} touchOnly={shape === 'hex'} />}
         {activeId !== null && byId.has(activeId) && (
           <div className="onl__pill" role="status" data-testid="onl-pill" data-top={top} data-id={activeId} data-held={holding}>
             <span>{wordsFor(activeId)}</span>

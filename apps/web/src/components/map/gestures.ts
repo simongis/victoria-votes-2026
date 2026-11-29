@@ -1,11 +1,18 @@
 import { panBy, wheelFactor, zoomAbout, type Cam } from './camera'
 
-/** Pointer travel (CSS px) under which a press is still a tap. */
-export const SLOP = 5
+/** Pointer travel (CSS px) under which a press is still a tap. VE-345: 8, as a fingertip wobbles more than 5 px on a real tap. */
+export const SLOP = 8
 
 export interface PanZoomHooks {
   /** The element whose box the camera fills (local coordinates are read against it). */
   pane: () => Element
+  /** Where the camera's box starts inside the pane's border box (an SVG with CSS padding, VE-345); none by default. */
+  offset?: () => { x: number; y: number }
+  /**
+   * VE-345: touch and pen only. The mouse and the wheel are left alone, so a desktop view that never zoomed stays as it
+   * was (its hover cards and clicks), while a phone pinches and drags it.
+   */
+  touchOnly?: boolean
   cam: () => Cam | null
   size: () => { w: number; h: number }
   /** A press or wheel to leave alone (a button over the map keeps its own click). */
@@ -33,14 +40,15 @@ export function attachPanZoom(el: HTMLElement | SVGElement, h: PanZoomHooks): { 
   let pinch: { d: number } | null = null
   const local = (e: { clientX: number; clientY: number }) => {
     const r = h.pane().getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top }
+    const o = h.offset?.() ?? { x: 0, y: 0 }
+    return { x: e.clientX - r.left - o.x, y: e.clientY - r.top - o.y }
   }
   const dist = () => {
     const [a, b] = [...down.values()]
     return Math.hypot(a!.x - b!.x, a!.y - b!.y)
   }
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.pointerType === 'mouse' && (e.button !== 0 || h.touchOnly)) return
     if (h.skip?.(e)) {
       // A press on a button is not the end of a drag: its click must not be taken for one.
       if (down.size === 0) travelled = 0
@@ -101,7 +109,7 @@ export function attachPanZoom(el: HTMLElement | SVGElement, h: PanZoomHooks): { 
   }
   const onWheel = (e: WheelEvent) => {
     const cam = h.cam()
-    if (!cam || h.skip?.(e)) return
+    if (!cam || h.touchOnly || h.skip?.(e)) return
     e.preventDefault()
     const p = local(e)
     const { w, h: hh } = h.size()

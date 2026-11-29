@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { sparkPath } from '../../../derive/pulse'
 import { css, usePalette } from '../../../theme/theme'
 import { isFinal } from '../../../derive/turnout'
@@ -9,6 +9,8 @@ import { CLOSE_PTS, multiRows, multiSentence, type MultiRow } from '../../lenspa
 import type { LensProps } from '../lenses'
 import { LensBar } from '../LensBar'
 import { hexView } from '../stageGeom'
+import { LensZoom } from '../LensZoom'
+import { HEX_ZOOM, useStageZoom } from '../useStageZoom'
 import { MovesBlock } from './MovesBlock'
 import { useNight } from './nightStore'
 import { setOpener, setPicked, usePick } from './pickStore'
@@ -52,6 +54,11 @@ export default function MultiplesLens({ seats, statics, title, onShowSeat }: Len
   const final = useMemo(() => isFinal(seats.values()), [seats])
   const rows = useMemo(() => multiRows(seats, night.series, night.shownIdx, final), [seats, night, final])
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows])
+  // VE-345: the whole grid pinches and drags as the other Hex views do, by touch only (one shared zoom, simpler than 88
+  // separate ones, and a tap already opens the picked seat's chart larger in the side panel, VE-276). Strokes are
+  // non-scaling, so the lines stay fine as the tiles grow.
+  const stageRef = useRef<HTMLDivElement>(null)
+  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: view.vb, align: portrait ? 'top' : 'mid', mode: portrait ? 'portrait' : 'wide', ...HEX_ZOOM })
 
   // Paths are rebuilt only when the night or the seats change (a new tick), never per frame.
   const tiles = useMemo(
@@ -115,7 +122,7 @@ export default function MultiplesLens({ seats, statics, title, onShowSeat }: Len
           <span className="multi__swatch" aria-hidden /> Shaded: race within {CLOSE_PTS} points
         </p>
       )}
-      <div className="arrows__stage" onPointerOver={onOver} onPointerOut={onOut} onClick={(e) => idOf(e.target) === null && setPicked(null)} style={portrait ? { aspectRatio: `${view.vb[2]} / ${view.vb[3]}` } : undefined}>
+      <div className="arrows__stage" ref={stageRef} onPointerOver={onOver} onPointerOut={onOut} onClick={(e) => idOf(e.target) === null && setPicked(null)} style={portrait ? { aspectRatio: `${view.vb[2]} / ${view.vb[3]}` } : undefined}>
         <svg className="arrows__svg" viewBox={view.vb.join(' ')} preserveAspectRatio={portrait ? 'xMidYMin meet' : 'xMidYMid meet'} role="group" aria-label="The 88 races, each a small chart of the lead over the night, on the hexagons">
           <g>
             {tiles.map(({ it, r, w, h, d }) => {
@@ -162,6 +169,7 @@ export default function MultiplesLens({ seats, statics, title, onShowSeat }: Len
             })}
           </g>
         </svg>
+        <LensZoom zoom={zoom} touchOnly />
         {hovered && (
           <div className="arrows__pill" role="status" data-testid="multi-pill">
             {multiSentence(hovered)}

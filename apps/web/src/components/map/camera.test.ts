@@ -104,4 +104,19 @@ describe('viewBox camera (VE-327: the More ways maps zoom with the main map math
     expect(wd.n0).toBe(800)
     expect(worldBox(wd).minN).toBe(800 - 7200)
   })
+
+  it('VE-345: a hex view stops at its own, shallower limit', () => {
+    const wd = worldOfFrame(base, 1)
+    const deep = clampCam({ cx: 4000, cy: -3000, res: 1e-6 }, wd, 800, 600, 8)
+    expect(deep.res).toBeCloseTo(fitCam(wd, 800, 600).res / 8, 9)
+  })
+
+  it('VE-345: reads a top-aligned frame (xMidYMin meet) as the SVG draws it', () => {
+    // A wide frame in a tall pane: the frame sits at the top, the spare height below it.
+    const c = camOfFrame([0, 0, 400, 100], 400, 300, 1, 'top')
+    expect(c.res).toBeCloseTo(1, 9)
+    expect(frameOfCam(c, 400, 300, 1)).toEqual([0, 0, 400, 300])
+    // A frame that fills the height is the same either way.
+    expect(camOfFrame([0, 0, 100, 300], 400, 300, 1, 'top')).toEqual(camOfFrame([0, 0, 100, 300], 400, 300, 1))
+  })
 })

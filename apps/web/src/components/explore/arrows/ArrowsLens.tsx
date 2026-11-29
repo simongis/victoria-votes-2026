@@ -10,7 +10,7 @@ import type { LensProps } from '../lenses'
 import { LensBar } from '../LensBar'
 import { Shape } from '../Shape'
 import { hexView, mapView, useSize } from '../stageGeom'
-import { useFinerTier, useStageZoom } from '../useStageZoom'
+import { HEX_ZOOM, useFinerTier, useStageZoom } from '../useStageZoom'
 import { LensZoom } from '../LensZoom'
 import { biggestMover, fpMovers, type Mover } from '../../lenspanel/swing'
 import { ArrowsDiagram } from './ArrowsExplain'
@@ -152,9 +152,9 @@ export default function ArrowsLens({ seats, statics, mode: asked, title, onMode 
     setHover(null)
   }
 
-  // VE-327: the Map zooms and pans as the main map does; the Hex stays whole, as the main Hex does.
-  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: mode === 'map' && view ? view.vb : null, unit: tier?.tick ?? 1 })
-  useFinerTier(tier, setTier, zoom.res)
+  // VE-327: the Map zooms and pans as the main map does. VE-345: the Hex pinches and drags too, by touch only, as the main Hex does.
+  const zoom = useStageZoom({ stage: stageRef, svg: () => stageRef.current?.querySelector<SVGSVGElement>('svg.arrows__svg') ?? null, base: mode !== 'strip' && view ? view.vb : null, unit: tier?.tick ?? 1, mode, ...(mode === 'hex' ? HEX_ZOOM : {}) })
+  useFinerTier(tier, setTier, mode === 'map' ? zoom.res : null)
   // Arrows are drawn in screen pixels, so each sits at its seat's centre under a scale that undoes the viewBox zoom.
   const ppu = (view && size.w > 0 && size.h > 0 ? Math.min(size.w / view.vb[2], size.h / view.vb[3]) : 1) * zoom.k
   const ppp = PX_PER_PT[mode === 'hex' ? 'hex' : 'map'][narrow ? 'narrow' : 'wide']
@@ -218,7 +218,7 @@ export default function ArrowsLens({ seats, statics, mode: asked, title, onMode 
         ) : (
           <p className="explore-lens__loading" role="status">Loading...</p>
         )}
-        {mode === 'map' && view && <LensZoom zoom={zoom} />}
+        {mode !== 'strip' && view && <LensZoom zoom={zoom} touchOnly={mode === 'hex'} />}
         {active !== null && activeMark && (
           <div className="arrows__pill arrows__card" role="status" data-testid="arrows-pill">
             <Card r={buildReadout(activeMark, fp?.get(activeMark.seat.id))} pal={pal} />

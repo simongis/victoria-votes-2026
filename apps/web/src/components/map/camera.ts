@@ -42,9 +42,9 @@ export const fitCam = (world: World, W: number, H: number): Cam => frame(worldBo
  * Keep the zoom within the fit and MAX_ZOOM times it, and the view over the state: the pane's edge cannot be dragged
  * inside the state's edge, so it cannot be flung away, and a view wider than the state sits centred on it.
  */
-export function clampCam(cam: Cam, world: World, W: number, H: number): Cam {
+export function clampCam(cam: Cam, world: World, W: number, H: number, maxZoom = MAX_ZOOM): Cam {
   const fit = fitCam(world, W, H).res
-  const res = Math.min(fit, Math.max(fit / MAX_ZOOM, cam.res))
+  const res = Math.min(fit, Math.max(fit / maxZoom, cam.res))
   const b = worldBox(world)
   const axis = (v: number, lo: number, hi: number, half: number) => (lo + half > hi - half ? (lo + hi) / 2 : Math.min(hi - half, Math.max(lo + half, v)))
   return { res, cx: axis(cam.cx, b.minE, b.maxE, (W * res) / 2), cy: axis(cam.cy, b.minN, b.maxN, (H * res) / 2) }
@@ -91,9 +91,14 @@ export type Frame = [number, number, number, number]
 /** The world a lens's whole frame covers, northing up. */
 export const worldOfFrame = (f: Frame, unit: number): World => ({ e0: f[0] * unit, n0: -f[1] * unit, w: f[2] * unit, h: f[3] * unit })
 
-/** The camera that shows frame `f` in a W x H pane, as preserveAspectRatio "xMidYMid meet" draws it. */
-export function camOfFrame(f: Frame, W: number, H: number, unit: number): Cam {
-  return { cx: (f[0] + f[2] / 2) * unit, cy: -(f[1] + f[3] / 2) * unit, res: Math.max(f[2] / W, f[3] / H) * unit }
+/**
+ * The camera that shows frame `f` in a W x H pane, as preserveAspectRatio "xMidYMid meet" draws it, or "xMidYMin meet"
+ * with `align` 'top' (VE-345: the small multiples sit at the top of a phone's pane, the spare height below).
+ */
+export function camOfFrame(f: Frame, W: number, H: number, unit: number, align: 'mid' | 'top' = 'mid'): Cam {
+  const res = Math.max(f[2] / W, f[3] / H) * unit
+  const cy = align === 'top' ? -(f[1] * unit + (H * res) / 2) : -(f[1] + f[3] / 2) * unit
+  return { cx: (f[0] + f[2] / 2) * unit, cy, res }
 }
 
 /** The viewBox for a camera, at the pane's own shape (so "meet" adds no margin). */
