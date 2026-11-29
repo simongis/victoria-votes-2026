@@ -16,6 +16,9 @@ export interface Measure {
 
 const whole = (n: number) => `${Math.round(n)}%`
 
+/** The short readable code each chip has in the URL (?sort=, VE-331). The first measure is the default and has no param. */
+export const SORT_CODES: Readonly<Record<Measure['key'], string>> = { pct_year12: 'year12', pct_trades_labour: 'trades', people_per_km2: 'density' }
+
 export const MEASURES: readonly Measure[] = [
   { key: 'pct_year12', chip: 'Year 12', noun: 'adults who finished Year 12', fmt: whole },
   { key: 'pct_trades_labour', chip: 'Trade jobs', noun: 'jobs in trades and labouring', fmt: whole },

@@ -115,7 +115,7 @@ export function placePanel(i: PlaceInput): PlacePanel {
   const empty: PlacePanel = { state: 'waiting', firstSeatAt, firstReportedAt: null, votes: null, informalPct: null, fp: [], twoCp: null, tooFew: false, swing: { kind: 'none' }, seatFallback: null, vsSeat: null, rank: null, share: null, closed: null, closedEarly: null, series: [] }
 
   // A place the VEC closed on the day has zero figures all night: say so, never "not counted yet" (VE-306).
-  const closure = closedFor(i.place.districtId, i.place.name)
+  const closure = closedFor(i.place.districtId, i.place.name, i.at)
   const closed = closure?.when === 'all-day' ? closure : null
   if (closed) return { ...empty, state: 'closed', closed }
   // Closed early (VE-310): real results arrive, so the state stays the usual one and the note rides on every state.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boothFromSearch, colourFromSearch, exploreFromSearch, exploreModeGiven, initialView, placesFromSearch, resolveExploreLink, shapeFromSearch, shownIndex, viewReducer, withBooth, withColour, withExplore, withPlaces, withShape, type ViewState } from './view'
+import { seatFromSearch, resolveSeatLink, withSeat, boothFromSearch, colourFromSearch, exploreFromSearch, exploreModeGiven, initialView, placesFromSearch, resolveExploreLink, shapeFromSearch, shownIndex, viewReducer, withBooth, withColour, withExplore, withPlaces, withShape, type ViewState } from './view'
 
 const at = (over: Partial<ViewState> = {}): ViewState => ({ ...initialView, nowIdx: 10, ...over })
 
@@ -215,6 +215,28 @@ describe('resolveExploreLink (VE-140)', () => {
   })
 })
 
+describe('Strongest lens links (VE-331)', () => {
+  it('accepts strongest as an alias for one-nation', () => {
+    expect(exploreFromSearch('?explore=strongest&party=GRN')).toEqual({ lens: 'one-nation', mode: 'map' })
+  })
+  it('opens Seat profile from measure=profile, and counts that as naming the shape', () => {
+    expect(exploreFromSearch('?explore=strongest&party=GRN&measure=profile')).toEqual({ lens: 'one-nation', mode: 'share' })
+    expect(exploreModeGiven('?explore=strongest&measure=profile')).toBe(true)
+    expect(exploreFromSearch('?explore=one-nation&measure=flow')).toEqual({ lens: 'one-nation', mode: 'map' })
+    // measure=profile means nothing to another lens
+    expect(exploreFromSearch('?explore=arrows&measure=profile')).toEqual({ lens: 'arrows', mode: 'map' })
+  })
+  it('writes Seat profile as measure=profile, not mode=share', () => {
+    expect(withExplore('?party=GRN&explore=one-nation', { lens: 'one-nation', mode: 'share' })).toBe('?party=GRN&explore=one-nation&measure=profile')
+    expect(withExplore('?explore=one-nation&measure=profile', { lens: 'one-nation', mode: 'hex' })).toBe('?explore=one-nation&mode=hex')
+  })
+  it('keeps the lens choices while the same lens stays open, and drops them when it closes or another opens', () => {
+    expect(withExplore('?explore=strongest&party=GRN&sort=density', { lens: 'one-nation', mode: 'hex' })).toBe('?party=GRN&sort=density&explore=one-nation&mode=hex')
+    expect(withExplore('?explore=one-nation&party=GRN&sort=density', { lens: 'arrows', mode: 'map' })).toBe('?explore=arrows')
+    expect(withExplore('?explore=one-nation&party=GRN&measure=flow&shape=hex', null)).toBe('?shape=hex')
+  })
+})
+
 describe('exploreModeGiven (VE-140)', () => {
   it('is true only for a valid ?mode=', () => {
     expect(exploreModeGiven('?explore=arrows&mode=hex')).toBe(true)
@@ -265,5 +287,29 @@ describe('the polling place panel in the state and the URL (VE-208)', () => {
     expect(withBooth('?places=1&explore=arrows', 17297)).toBe('?places=1&explore=arrows&booth=17297')
     expect(withBooth('?places=1&booth=5', null)).toBe('?places=1')
     expect(withBooth('', null)).toBe('')
+  })
+})
+
+describe('seat link (VE-334)', () => {
+  const ds = [
+    { district_id: 4, short_name: 'Albert Park' },
+    { district_id: 9, short_name: 'St Albans' },
+  ]
+  it('reads a slug and ignores an empty one', () => {
+    expect(seatFromSearch('?seat=albert-park')).toBe('albert-park')
+    expect(seatFromSearch('?seat=')).toBeNull()
+    expect(seatFromSearch('')).toBeNull()
+  })
+  it('finds the district by slug or id and ignores unknowns', () => {
+    expect(resolveSeatLink('albert-park', ds)).toBe(4)
+    expect(resolveSeatLink('ST-ALBANS', ds)).toBe(9)
+    expect(resolveSeatLink('9', ds)).toBe(9)
+    expect(resolveSeatLink('nowhere', ds)).toBeNull()
+    expect(resolveSeatLink(null, ds)).toBeNull()
+  })
+  it('writes and clears the param, keeping the rest', () => {
+    expect(withSeat('?shape=hex', 'Albert Park')).toBe('?shape=hex&seat=albert-park')
+    expect(withSeat('?seat=x&shape=hex', null)).toBe('?shape=hex')
+    expect(withSeat('?seat=x', null)).toBe('')
   })
 })

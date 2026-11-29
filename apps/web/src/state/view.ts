@@ -1,3 +1,6 @@
+import { canonicalLens, LENS_PARAM_KEYS } from './lensParams'
+import { seatSlug } from '../components/explore/forecastLink'
+
 /** Screen state shared by every view: which tick is shown, which district is selected, and the stage's shape. */
 export type Shape = 'map' | 'hex'
 /** How the seats are filled (ADR 0018). Leader is the default and has no URL param. */
@@ -176,18 +179,30 @@ export function exploreFromSearch(search: string): ExploreState | null {
   const raw = q.get('explore') ?? (q.get('colour') === 'counted' ? 'counted' : null)
   if (!raw) return null
   // VE-212: the Seats-like-this lens was merged into this one, so an old ?explore=like link opens it (the selected seat is kept by the app).
-  const lens = raw === 'like' ? 'similar' : raw
-  return { lens, mode: EXPLORE_MODES.find((m) => m === mode) ?? 'map' }
+  const lens = canonicalLens(raw === 'like' ? 'similar' : raw)
+  return { lens, mode: EXPLORE_MODES.find((m) => m === mode) ?? (profileLink(lens, q) ? 'share' : 'map') }
 }
+
+const STRONGEST = 'one-nation'
+/** VE-331: `measure=profile` is Strongest's Seat profile view, the same view as the older `mode=share`. */
+const profileLink = (lens: string, q: URLSearchParams): boolean => lens === STRONGEST && q.get('measure') === 'profile'
 
 /** The query string for the open lens (explore and mode), keeping every other param. Map is the default mode, so it has no param. */
 export function withExplore(search: string, e: ExploreState | null): string {
   const q = new URLSearchParams(search)
+  // VE-331: a lens's own choices (party, measure, sort) belong to that lens, so another lens or the map drops them.
+  const prev = q.get('explore')
+  if (!e || prev === null || canonicalLens(prev) !== e.lens) for (const k of LENS_PARAM_KEYS) q.delete(k)
   q.delete('explore')
   q.delete('mode')
   if (e) {
     q.set('explore', e.lens)
-    if (e.mode !== 'map') q.set('mode', e.mode)
+    if (e.lens === STRONGEST && e.mode === 'share') q.set('measure', 'profile')
+    else {
+      // Other votes (measure=flow) is the lens's own state, not a shape, so writing the shape leaves it alone.
+      if (!(e.lens === STRONGEST && q.get('measure') === 'flow')) q.delete('measure')
+      if (e.mode !== 'map') q.set('mode', e.mode)
+    }
   }
   const out = q.toString()
   return out ? `?${out}` : ''
@@ -195,8 +210,9 @@ export function withExplore(search: string, e: ExploreState | null): string {
 
 /** Whether the link names a shape itself; if not, the lens's own default shape applies (VE-140). */
 export function exploreModeGiven(search: string): boolean {
-  const mode = new URLSearchParams(search).get('mode')
-  return EXPLORE_MODES.some((m) => m === mode)
+  const q = new URLSearchParams(search)
+  const mode = q.get('mode')
+  return EXPLORE_MODES.some((m) => m === mode) || profileLink(canonicalLens(q.get('explore') ?? ''), q)
 }
 
 /**
@@ -215,4 +231,29 @@ export function resolveExploreLink(
   if (!ctx.loaded) return 'wait'
   if (!ctx.ready) return null
   return modeGiven ? link : { lens: link.lens, mode: ctx.defaultMode }
+}
+
+/**
+ * VE-334: the selected seat is in the URL (?seat=<slug of the short name>, e.g. albert-park), so a shared link opens the same
+ * seat panel. The slug matches the forecast site's district ids; a bare district id is also accepted. Whether the seat exists
+ * is for the loaded districts to say, and an unknown value is ignored (the plain map shows, no error).
+ */
+export function seatFromSearch(search: string): string | null {
+  return new URLSearchParams(search).get('seat')?.trim() || null
+}
+
+export function resolveSeatLink(slug: string | null, districts: Iterable<{ district_id: number; short_name: string }>): number | null {
+  if (!slug) return null
+  const want = slug.toLowerCase()
+  for (const d of districts) if (seatSlug(d.short_name) === want || String(d.district_id) === want) return d.district_id
+  return null
+}
+
+/** The query string with the seat set (by name) or removed, keeping every other param. Returns '' or '?...'. */
+export function withSeat(search: string, shortName: string | null): string {
+  const q = new URLSearchParams(search)
+  if (shortName === null) q.delete('seat')
+  else q.set('seat', seatSlug(shortName))
+  const out = q.toString()
+  return out ? `?${out}` : ''
 }

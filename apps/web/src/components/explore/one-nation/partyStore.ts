@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { OneNationAsset } from '@vic26/schema'
+import { canonicalLens, partyFromSearch } from '../../../state/lensParams'
 import { DEFAULT_PARTY, validateAsset, type LensParty } from '../../../derive/oneNation'
 import type { SeatFlow } from './flow'
 import type { LiveRow } from './live'
@@ -8,7 +9,16 @@ import type { LiveRow } from './live'
  * The chosen party, shared by the lens (which draws it) and the side panel (which ranks it). The lens owns the setting;
  * the panel only reads it. A tiny module store keeps App.tsx free of the choice.
  */
-let current: LensParty = DEFAULT_PARTY
+/**
+ * VE-331: a shared link (?explore=strongest&party=VS) names the party, so the store starts there when the page loads on this
+ * lens. The URL wins; nothing else is remembered between visits. Any other page load starts on the default.
+ */
+function startParty(): LensParty {
+  if (typeof location === 'undefined') return DEFAULT_PARTY
+  const lens = new URLSearchParams(location.search).get('explore')
+  return lens !== null && canonicalLens(lens) === 'one-nation' ? partyFromSearch(location.search) : DEFAULT_PARTY
+}
+let current: LensParty = startParty()
 const listeners = new Set<() => void>()
 const subscribe = (fn: () => void) => {
   listeners.add(fn)

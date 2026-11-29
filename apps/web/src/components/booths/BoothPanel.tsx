@@ -3,7 +3,10 @@ import type { CandidateAttributes, PartyBucket } from '@vic26/schema'
 import { bucketLabels, MIN_COMPARE_FORMAL, placePanel, rankWords, swingWords, vsSeatWords, type PlaceInput, type PlacePanel, type TwoCp } from '../../derive/boothPanel'
 import { num } from '../../format'
 import { PARTY_NAMES } from '../../parties'
-import { usePalette } from '../../theme/theme'
+import { css, usePalette } from '../../theme/theme'
+import { boothChip, boothFpRows } from '../../derive/boothCard'
+import { SHORT } from '../../derive/seatCard'
+import { onFill } from '../map/ink'
 import { partyCss } from '../../views/encoding'
 import { midlineInk } from '../../derive/midline'
 import { nightWords } from '../../derive/nightWords'
@@ -114,7 +117,7 @@ export function BoothPanel({ data, dataLabel, since, label, nightEnds, onSeat, o
         </div>
         <span className="panel__tools">
           <InfoButton label="About these numbers">
-            <p>The bar is the count between the last two candidates, at this place only. Seat figures are the seat&apos;s whole count, early and postal votes included.</p>
+            <p>The bar is the count between the last two candidates, at this place only. First preferences here are by party: independents are added together, as are other parties. Seat figures are the seat&apos;s whole count, early and postal votes included.</p>
             {since && <p>Swing is the change in that share since this place in {since}.</p>}
             <p>Places are ranked on the seat leader&apos;s share. Each dot in the strip is a place; bigger means more votes.</p>
             <p>Places with fewer than {MIN_COMPARE_FORMAL} formal votes are left out of comparisons: a few ballots swing the share too far to mean much.</p>
@@ -130,6 +133,8 @@ export function BoothPanel({ data, dataLabel, since, label, nightEnds, onSeat, o
           {/* VE-295: the pill's words come from the one helper, so a simulated night says so here too. */}
           {dataLabel && <span className="bp__chip" data-testid="booth-panel-label">{nightWords(dataLabel as 'Replay' | 'Trial' | 'Not live')?.pill ?? 'Not live'}</span>}
         </p>
+        {/* VE-330: the answer first, as the seat panel's top does (chip and votes); the VEC's two and every party's first preferences follow the place list. */}
+        {(p.state === 'first-preferences' || p.state === 'counted') && <BoothTop p={p} />}
         {data.outside && input.isEvc && <p className="bp__sub" data-testid="booth-outside">{outsideWords(seat)}</p>}
         {data.centre &&data.centre.length > 1 && (
           <div className="bp__joint" role="group" aria-label="Results for each place at this spot" data-testid="booth-joint">
@@ -161,7 +166,9 @@ export function BoothPanel({ data, dataLabel, since, label, nightEnds, onSeat, o
         {p.state === 'evc-no-result' && <EvcNoResult p={p} seat={seat} />}
         {(p.state === 'first-preferences' || p.state === 'counted') && (
           <>
-            {p.twoCp ? <TwoCpBar two={p.twoCp} title="VEC's two-candidate count" /> : <FirstPrefs p={p} labels={bucketLabels(candidates)} />}
+            {/* The heading stays (VE-226): a place's pair is the VEC's pick, so the bar is named as the VEC's count. */}
+            {p.twoCp && <TwoCpBar two={p.twoCp} title="VEC's two-candidate count" />}
+            <FirstPrefs p={p} labels={bucketLabels(candidates)} />
             <dl className="bp__facts" data-testid="booth-facts">
               {swing && !p.tooFew && (
                 <>
@@ -171,8 +178,6 @@ export function BoothPanel({ data, dataLabel, since, label, nightEnds, onSeat, o
               )}
               <dt>First reported</dt>
               <dd>{p.firstReportedAt !== null ? label(p.firstReportedAt) : 'not yet'}</dd>
-              <dt>Votes counted</dt>
-              <dd>{p.votes !== null ? num.format(p.votes) : '-'}</dd>
               <dt>Informal (not filled in correctly, or blank)</dt>
               <dd>{p.informalPct !== null ? pct1(p.informalPct) : '-'}</dd>
             </dl>
@@ -264,22 +269,52 @@ function EvcNoResult({ p, seat }: { p: PlacePanel; seat: string }) {
   )
 }
 
-/** The final two as the seat panel draws it: both sides at the ends of one bar with the 50% tick. */
-function TwoCpBar({ two, title }: { two: TwoCp; title: string }) {
+/** A party code (LAB, LIB, ON) in its party's colour, as the seat panel's top writes it (VE-325). */
+function Code({ p }: { p: PartyBucket }) {
+  const pal = usePalette()
+  return (
+    <b className="pcode" style={{ color: css(pal.party[p]) }}>
+      {SHORT[p]}
+    </b>
+  )
+}
+
+/** VE-330: the top line, after the seat panel's: a chip saying who is ahead here, and the ballots counted here on the right. */
+function BoothTop({ p }: { p: PlacePanel }) {
+  const pal = usePalette()
+  const chip = boothChip(p)
+  return (
+    <p className="panel__lead bp__lead" data-testid="booth-top" data-sheet-peek>
+      {chip && (
+        <span className={`seatcard__chip panel__chip${chip.party ? '' : ' seatcard__chip--doubt'}`} data-testid="booth-chip" style={chip.party ? { background: css(pal.party[chip.party]), color: onFill(pal.party[chip.party]) } : undefined}>
+          {chip.text}
+        </span>
+      )}
+      {p.votes !== null && (
+        <span className="panel__counted" data-testid="booth-votes">
+          <b>{num.format(p.votes)}</b> votes
+        </span>
+      )}
+    </p>
+  )
+}
+
+/** The final two as the seat panel draws it: coloured codes either end of one bar with the 50% tick. */
+function TwoCpBar({ two, title }: { two: TwoCp; title?: string }) {
   const pal = usePalette()
   const pctB = 100 - two.pctA
   return (
     <div className="bp__two" data-testid="booth-two">
-      <h3 className="panel__h">{title}</h3>
+      {title && <h3 className="panel__h">{title}</h3>}
       <div className="bp__two-row">
         <span>
-          <b>{pct1(two.pctA)}</b> {PARTY_NAMES[two.a]}
+          <Code p={two.a} /> <b>{pct1(two.pctA)}</b>
         </span>
         <span className="bp__end">
-          <b>{pct1(pctB)}</b> {PARTY_NAMES[two.b]}
+          <b>{pct1(pctB)}</b> <Code p={two.b} />
         </span>
       </div>
-      <div className="bp__two-bar" role="img" aria-label={`${PARTY_NAMES[two.a]} ${pct1(two.pctA)}, ${PARTY_NAMES[two.b]} ${pct1(pctB)}, tick at 50%`}>
+      <div className="bp__two-bar" role="img" aria-label={`Two-candidate count here: ${PARTY_NAMES[two.a]} ${pct1(two.pctA)}, ${PARTY_NAMES[two.b]} ${pct1(pctB)}, tick at 50%`}>
         <span style={{ width: `${two.pctA}%`, background: partyCss(two.a, pal) }} />
         <span style={{ width: `${pctB}%`, background: partyCss(two.b, pal) }} />
         <i data-ink={midlineInk(pal.party[two.pctA >= 50 ? two.a : two.b])} style={{ left: '50%' }} />
@@ -288,24 +323,36 @@ function TwoCpBar({ two, title }: { two: TwoCp; title: string }) {
   )
 }
 
+/**
+ * VE-330: every party's first preferences here (Simon, 29 Nov), in the seat panel's row style: coloured code and name,
+ * share and votes, a bar scaled to the largest. A place reports by party, so independents (and other parties) are one
+ * row each, named from who is standing (FB-271).
+ */
 function FirstPrefs({ p, labels }: { p: PlacePanel; labels: Partial<Record<PartyBucket, string>> }) {
   const pal = usePalette()
-  const top = Math.max(1, ...p.fp.map((f) => f.pct))
+  const rows = boothFpRows(p.fp, labels)
+  if (rows.length === 0) return null
   return (
-    <div className="bp__two" data-testid="booth-fp">
+    <section className="bp__fpblock" data-testid="booth-fp" aria-label="First preferences here">
       <h3 className="panel__h">First preferences</h3>
-      <ol className="bp__fp">
-        {p.fp.slice(0, 4).map((f) => (
-          <li key={f.party}>
-            <span>{labels[f.party] ?? PARTY_NAMES[f.party]}</span>
-            <span className="bp__track">
-              <i style={{ width: `${(100 * f.pct) / top}%`, background: partyCss(f.party, pal) }} />
+      <ol className="cands" aria-label="First preferences here, by party">
+        {rows.map((r) => (
+          <li key={r.party} className="cand" data-testid="booth-fp-row">
+            <span className="cand__top">
+              <span className="cands__name">
+                <Code p={r.party} />
+                <span className="cand__party">{r.name}</span>
+              </span>
+              <span className="cands__v">{r.pct}</span>
+              <span className="cand__votes">{r.votes}</span>
             </span>
-            <b>{pct1(f.pct)}</b>
+            <span className="cand__bar" aria-hidden>
+              <span style={{ width: `${r.width}%`, background: partyCss(r.party, pal) }} />
+            </span>
           </li>
         ))}
       </ol>
-    </div>
+    </section>
   )
 }
 

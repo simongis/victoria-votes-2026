@@ -3,7 +3,7 @@ import { PARTY_NAMES } from '../../parties'
 import type { HexLabelText } from '../../derive/hexLabel'
 import type { Focus } from '../../derive/focus'
 import { evcRing } from './evc'
-import { centresOf } from './panelInput'
+import { centresOf, SEVERAL_SEATS } from './panelInput'
 import type { EvcGroup } from './evc'
 import { closedFor } from '../../data/closedPlaces'
 import { boothAt, boothInFocus, boothSummary, dotRadius, type BoothRow, type BoothStatic } from './model'
@@ -79,7 +79,7 @@ export function buildDots(i: DotInput): BoothDot[] {
   const out = i.booths.map((b): BoothDot => {
     const s = boothSummary(boothAt(i.byBooth.get(b.id) as BoothRow[] | undefined, i.at))
     const seat = i.seats.get(b.districtId)
-    const closure = closedFor(b.districtId, b.name)
+    const closure = closedFor(b.districtId, b.name, i.at)
     const counted = s.state === 'counted'
     const leader = counted ? s.leader : null
     return {
@@ -118,7 +118,7 @@ export function buildDots(i: DotInput): BoothDot[] {
     const isOutside = i.outside !== undefined && inside === undefined && i.outside.has(chosen.id)
     const seat = i.seats.get(chosen.districtId)
     out.push({
-      id: -(k + 1), pick: chosen.id, name: g.name, districtId: chosen.districtId, seatName: isOutside || g.districtIds.length <= 1 ? (seat?.name ?? '') : 'Several seats',
+      id: -(k + 1), pick: chosen.id, name: g.name, districtId: chosen.districtId, seatName: isOutside || g.districtIds.length <= 1 ? (seat?.name ?? '') : SEVERAL_SEATS,
       ...(isOutside ? { outside: true as const } : {}),
       e: g.e, n: g.n, state: 'counted', leader: s.leader, formal: s.formal, share: s.share,
       r0: evcRing(dotRadius(s.formal, i.maxFormal, R_MAX, R_FLOOR)).radius,

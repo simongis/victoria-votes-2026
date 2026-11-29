@@ -9,7 +9,7 @@ import { ordinal } from '../../../derive/boothPanel'
 import { isFinal } from '../../../derive/turnout'
 import { css, usePalette } from '../../../theme/theme'
 import { allDeclared, leaderRgb, LEAD_STEP_WORDS, stepRgb, type LeadStep } from '../../../views/encoding'
-import type { ExploreMode } from '../../../state/view'
+import { withSeat, type ExploreMode } from '../../../state/view'
 import { StageInfo } from '../../info/StageInfo'
 import { SimilarArt } from '../../info/lensArt'
 import { LIST_HALF, sheetGrows } from '../../sheet/sheet'
@@ -289,6 +289,9 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
 
   const pick = (id: number | null) => {
     setPicked(id)
+    // VE-334: the lens's pick rides in ?seat= (replace, no history entry), so a shared link reopens the same six.
+    const next = withSeat(location.search, id === null ? null : (statics.districtById.get(id)?.short_name ?? null))
+    if (next !== location.search) history.replaceState(null, '', `${location.pathname}${next}${location.hash}`)
     setZoomedOut(false)
     setHoverRow(null)
     setHoverSeat(null)

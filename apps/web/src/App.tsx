@@ -38,7 +38,9 @@ import { BoothSourceContext, useBoothData, useBoothsAvailable } from './componen
 import { CandidatesContext } from './components/explore/one-nation/vs'
 import { buildDots, type BoothDot } from './components/booths/dots'
 import { BoothPanelHost, type BoothPanelData } from './components/booths/BoothPanel'
-import { findPlace, outsideOf, placeInput, placesInSeat } from './components/booths/panelInput'
+import { dotPanel, findPlace, outsideOf, placeInput, placesInSeat } from './components/booths/panelInput'
+import { BoothCard } from './components/booths/BoothCard'
+import { boothCard } from './derive/boothCard'
 import { CountNotes, ReadingKey, TopBand } from './components/TopBand'
 import { createSource } from './data'
 import { autoStartTour } from './tour'
@@ -64,7 +66,7 @@ import { createStageStore } from './state/stage'
 import { clockFor, timeState } from './state/timeState'
 import { useNow } from './state/useNow'
 import { isPublicBuild } from './data/productionView'
-import { boothFromSearch, colourFromSearch, exploreFromSearch, exploreModeGiven, initialView, placesFromSearch, resolveExploreLink, shapeFromSearch, shownIndex, viewReducer, withBooth, withColour, withExplore, withPlaces, withShape, type ExploreState, type Shape } from './state/view'
+import { resolveSeatLink, seatFromSearch, withSeat, boothFromSearch, colourFromSearch, exploreFromSearch, exploreModeGiven, initialView, placesFromSearch, resolveExploreLink, shapeFromSearch, shownIndex, viewReducer, withBooth, withColour, withExplore, withPlaces, withShape, type ExploreState, type Shape } from './state/view'
 import {
   buildMorphShapes,
   type Halo,
@@ -362,6 +364,30 @@ export function App() {
     if (!found) dispatch({ type: 'booth', id: null })
     else if (view.selected !== found.place.districtId) dispatch({ type: 'pickBooth', id: view.booth, seat: found.place.districtId })
   }, [linkedBooth, view.booth, view.selected])
+  // VE-334: ?seat= names the open seat. It is resolved once the districts load (an unknown value is dropped and the plain view
+  // shows); the write below waits until the pick has landed, so the first render's empty selection cannot erase the link.
+  const seatLinkSlug = useRef(seatFromSearch(location.search))
+  const seatLinkId = useRef<number | null>(null)
+  useEffect(() => {
+    if (!statics || seatLinkSlug.current === null) return
+    const id = resolveSeatLink(seatLinkSlug.current, statics.districtById.values())
+    seatLinkSlug.current = null
+    // A ?booth= link already picks its seat, so it wins.
+    if (id !== null && view.booth === null) {
+      seatLinkId.current = id
+      dispatch({ type: 'select', id })
+    }
+  }, [statics, view.booth])
+  useEffect(() => {
+    // While a lens is open (or its link pending) the lens owns ?seat= (the Similar pick), so the stage does not rewrite it.
+    if (!statics || seatLinkSlug.current !== null || pendingLink || lensOpen) return
+    if (seatLinkId.current !== null) {
+      if (view.selected !== seatLinkId.current) return
+      seatLinkId.current = null
+    }
+    const next = withSeat(location.search, view.selected === null ? null : (statics.districtById.get(view.selected)?.short_name ?? null))
+    if (next !== location.search) history.replaceState(null, '', `${location.pathname}${next}${location.hash}`)
+  }, [statics, view.selected, pendingLink, lensOpen])
   const pickPlaces = useCallback(() => {
     // The dots are Map only: leave Hex through the usual flight, then switch.
     // A second pick turns it off again, back to the colour that was on before (Leader by default).
@@ -589,6 +615,12 @@ export function App() {
     return made ? { ...made, maxFormal: boothLoad.data.maxFormal } : null
   }, [placesOn, view.booth, boothLoad, tick, panelAt, seats, tickTimes, idx, source.kind])
   const boothSeat = boothPanel ? seats.get(boothPanel.input.place.districtId) : undefined
+  // VE-330: the polling place card on a dot's hover or focus, from the same figures and tick as the panel.
+  const boothCardFor = useCallback((d: BoothDot) => {
+    if (boothLoad.status !== 'ready') return null
+    const p = dotPanel(boothLoad.data, d, { at: panelAt, seats, ticks: [], sameElection: source.kind === 'replay' })
+    return <BoothCard card={boothCard(d, p, seats.get(d.districtId)?.baseNote ?? '')} />
+  }, [boothLoad, panelAt, seats, source.kind])
   // VE-208b: one frame on the right. Moving between the seat panel and the polling place panel hands it over (the leaver goes
   // at once, the arrival does not slide) instead of one leaving beside the other arriving.
   const panelKind = boothPanel ? 'booth' : selectedSeat ? 'seat' : null
@@ -709,7 +741,7 @@ export function App() {
               <main ref={panesRef} className={`panes${fade ? ` panes--fade-${fade}` : ''}`}>
                 {/* Both shapes fill the one stage and only the chosen one shows, so a morph is the same rect to the same rect. */}
                 <section className="pane pane--map" aria-label="Map" data-active={view.shape === 'map'} data-leaving={leaving === 'map'}>
-                  <MapPane apiRef={mapApi} districts={statics.districts} seats={seats} paints={placesOn ? quietPaints : paints} certainty={view.colour === 'certainty' && !placesOn} selected={view.selected} pop={pop} onSelect={select} ring={ringId} dots={placesOn ? (dots ?? []) : null} flash={boothFlash} onPickBooth={pickDot} pickedBooth={boothPanel ? view.booth : null} railOpen={railOpen && !lensOpen} rest={view.shape === 'map' && !placesOn && !lensOpen} colour={view.colour} seatCards={!lensOpen} />
+                  <MapPane apiRef={mapApi} districts={statics.districts} seats={seats} paints={placesOn ? quietPaints : paints} certainty={view.colour === 'certainty' && !placesOn} selected={view.selected} pop={pop} onSelect={select} ring={ringId} dots={placesOn ? (dots ?? []) : null} flash={boothFlash} onPickBooth={pickDot} pickedBooth={boothPanel ? view.booth : null} railOpen={railOpen && !lensOpen} rest={view.shape === 'map' && !placesOn && !lensOpen} colour={view.colour} seatCards={!lensOpen} boothCard={boothCardFor} />
                 </section>
                 <section className="pane pane--seats" aria-label="Hex" data-active={view.shape === 'hex'} data-leaving={leaving === 'hex'}>
                   <SeatsPane seatHexes={statics.seatHexes} seats={seats} paints={paints} colour={view.colour} certainty={view.colour === 'certainty'} selected={view.selected} pop={pop} onSelect={select} ring={ringId} seatCards={!lensOpen} />

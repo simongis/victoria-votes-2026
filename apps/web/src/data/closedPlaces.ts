@@ -32,8 +32,17 @@ export const CLOSED_PLACES: readonly ClosedPlace[] = [
   { districtId: 15932, name: 'Wodonga', when: 'early', reason: 'poor weather', redirect: { name: 'Victory', label: 'Victory (Victory Lutheran College)' } },
 ]
 
-/** The closure for a place, matched on its district and normalised name, or null when it is open. */
-export function closedFor(districtId: number, name: string, list: readonly ClosedPlace[] = CLOSED_PLACES): ClosedPlace | null {
+/**
+ * VE-315: the closures are 2026 facts, so they apply only to data from 2026 on. The 2022 replay has its own Keysborough
+ * Gardens booth (17037) that was open. `at` is the snapshot time (epoch ms): real 2022 times fall before this and the
+ * made-up 2026 night and the live count fall after it. Start of 2026 (UTC) rather than election day so the made-up night,
+ * whose clock sits in 26 Nov, still counts.
+ */
+export const CLOSURES_FROM = Date.UTC(2026, 0, 1)
+
+/** The closure for a place, matched on its district and normalised name, or null when it is open or `at` is before 2026. */
+export function closedFor(districtId: number, name: string, at: number, list: readonly ClosedPlace[] = CLOSED_PLACES): ClosedPlace | null {
+  if (at < CLOSURES_FROM) return null
   const n = normaliseName(name)
   return list.find((c) => c.districtId === districtId && normaliseName(c.name) === n) ?? null
 }

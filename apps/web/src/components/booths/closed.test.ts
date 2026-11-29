@@ -5,6 +5,8 @@ import { CLOSED_PLACES, closedEarlyWords } from '../../data/closedPlaces'
 import { placePanel, type PlaceInput } from '../../derive/boothPanel'
 
 // VE-306: Keysborough Gardens (19553) and Chapel (18556), both in Mordialloc (15919), as the booth layer has them.
+// Times are real 2026 epoch ms: closures only apply to 2026 data (VE-315).
+const T = Date.UTC(2026, 10, 27, 14)
 const gardens = { id: 19553, name: 'Keysborough Gardens', districtId: 15919, e: 1, n: 1 }
 const chapel = { id: 18556, name: 'Chapel', districtId: 15919, e: 2, n: 2 }
 const other = { id: 5, name: 'Elsewhere', districtId: 15919, e: 3, n: 3 }
@@ -13,7 +15,7 @@ const dotInput = (): DotInput => ({
   booths: [gardens, chapel, other],
   byBooth: new Map(),
   maxFormal: 800,
-  at: 200,
+  at: T + 200,
   focus: null,
   seats: new Map([[15919, { name: 'Mordialloc', close: false }]]),
   selected: null,
@@ -36,7 +38,7 @@ describe('closed place dot and label', () => {
 })
 
 const panelInput = (place: typeof gardens): PlaceInput => ({
-  place, isEvc: false, rows: undefined, at: 200,
+  place, isEvc: false, rows: undefined, at: T + 200,
   seat: { id: 15919, name: 'Mordialloc', tcp: null, fp: [] },
   mates: [], sameElection: false, ticks: [],
 })
@@ -44,11 +46,11 @@ const panelInput = (place: typeof gardens): PlaceInput => ({
 // VE-310: Wodonga (19334) closed early in Benambra (15932); Victory (19176) takes the voters. Results still arrive.
 const wodonga = { id: 19334, name: 'Wodonga', districtId: 15932, e: 1, n: 1 }
 const victory = { id: 19176, name: 'Victory', districtId: 15932, e: 2, n: 2 }
-const rows = [{ at: 100, fp: { ALP: 20, LIB: 60, NAT: 0, GRN: 5, ONP: 0, IND: 10, OTH: 5 }, total: 105, tcpA: 'LIB' as const, tcpPctA: 55 }]
+const rows = [{ at: T + 100, fp: { ALP: 20, LIB: 60, NAT: 0, GRN: 5, ONP: 0, IND: 10, OTH: 5 }, total: 105, tcpA: 'LIB' as const, tcpPctA: 55 }]
 const earlyInput = (at: number, r: typeof rows | undefined): PlaceInput => ({
-  place: wodonga, isEvc: false, rows: r, at,
+  place: wodonga, isEvc: false, rows: r, at: T + at,
   seat: { id: 15932, name: 'Benambra', tcp: { a: 'LIB', b: 'IND', pctA: 52 }, fp: [] },
-  mates: [], sameElection: false, ticks: [100],
+  mates: [], sameElection: false, ticks: [T + 100],
 })
 
 describe('closed early place (VE-310)', () => {
@@ -81,7 +83,7 @@ describe('closed early place (VE-310)', () => {
     expect(l.extra).toContain('Benambra')
   })
   it('finds Victory to open', () => {
-    expect(redirectOf({ booths: [wodonga, victory] }, wodonga)).toBe(19176)
+    expect(redirectOf({ booths: [wodonga, victory] }, wodonga, T + 200)).toBe(19176)
   })
 })
 
@@ -98,8 +100,27 @@ describe('closed place panel', () => {
     expect(placePanel(panelInput(chapel)).state).toBe('waiting')
   })
   it('finds Chapel to open, or null when it is not in the data', () => {
-    expect(redirectOf({ booths: [gardens, chapel] }, gardens)).toBe(18556)
-    expect(redirectOf({ booths: [gardens] }, gardens)).toBeNull()
-    expect(redirectOf({ booths: [gardens, chapel] }, chapel)).toBeNull()
+    expect(redirectOf({ booths: [gardens, chapel] }, gardens, T + 200)).toBe(18556)
+    expect(redirectOf({ booths: [gardens] }, gardens, T + 200)).toBeNull()
+    expect(redirectOf({ booths: [gardens, chapel] }, chapel, T + 200)).toBeNull()
+  })
+})
+
+// VE-315: the 2022 replay has its own Keysborough Gardens booth (17037), open all day. No closure on 2022 data.
+describe('closures apply to the 2026 count only (VE-315)', () => {
+  const T22 = Date.UTC(2022, 10, 26, 9)
+  it('draws no ring for the 2022 replay', () => {
+    const dot = buildDots({ ...dotInput(), at: T22 }).find((d) => d.id === 19553)!
+    expect(dot.closed).toBeUndefined()
+    expect(dot.r0).not.toBe(R_CLOSED)
+  })
+  it('is waiting, not closed, in the 2022 panel, and has no redirect', () => {
+    const p = placePanel({ ...panelInput(gardens), at: T22 })
+    expect(p.state).toBe('waiting')
+    expect(p.closed).toBeNull()
+    expect(redirectOf({ booths: [gardens, chapel] }, gardens, T22)).toBeNull()
+  })
+  it('keeps no early note on 2022 data either', () => {
+    expect(placePanel({ ...earlyInput(0, rows), at: T22 }).closedEarly).toBeNull()
   })
 })

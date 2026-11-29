@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { StrongestArt } from '../../info/lensArt'
 import type { OneNationAsset } from '@vic26/schema'
 import { useBoothData, useBoothSource, useBoothsAvailable } from '../../booths/data'
-import { PARTY_OPTIONS, partyBase, partyLabel, quintileBands, rampMax, type LensParty } from '../../../derive/oneNation'
+import { DEFAULT_PARTY, PARTY_OPTIONS, partyBase, partyLabel, quintileBands, rampMax, type LensParty } from '../../../derive/oneNation'
 import type { ExploreMode } from '../../../state/view'
 import { usePalette } from '../../../theme/theme'
 import { StageInfo } from '../../info/StageInfo'
@@ -16,7 +16,8 @@ import { LensZoom } from '../LensZoom'
 import { BandsKey, BandsView } from './BandsView'
 import { FlowKey, FlowView } from './FlowView'
 import { flowLanes, flowReady, flowRows, flowSentence, parseFlowHistory } from './flow'
-import { MEASURES, valueOf } from './measures'
+import { MEASURES, SORT_CODES, valueOf } from './measures'
+import { partyFromSearch, strongestFromSearch, writeLensParam } from '../../../state/lensParams'
 import { PartyKey, PartyView } from './PartyView'
 import { LIVE_MIN_PCT, countingStarted, liveMarker, liveRows, liveSentence } from './live'
 import { clearSeatPick, setSeatPick } from './seatStore'
@@ -88,9 +89,13 @@ export default function OneNationLens({ seats, statics, mode, title, onMode, onS
   const vs = useVsShares(party === 'VS')
   const [asset, setAsset] = useState<AssetState>(null)
   const [tier, setTier] = useState<Tier | null>(null)
-  const [measureKey, setMeasureKey] = useState<string | null>(null)
+  // VE-331: a shared link carries the Seat profile sort and the Other votes view; read once on open, written back as they change.
+  const [measureKey, setMeasureKey] = useState<string | null>(() => {
+    const sort = strongestFromSearch(location.search).sort
+    return MEASURES.find((m) => SORT_CODES[m.key] === sort)?.key ?? null
+  })
   const pick = useSeatPick()
-  const [flowOn, setFlowOn] = useState(false)
+  const [flowOn, setFlowOn] = useState(() => strongestFromSearch(location.search).measure === 'flow')
   const [stageRef] = useSize<HTMLDivElement>()
   // The shape (Map or Hex) the viewer last chose, so coming back from the profile returns to it.
   const [lastShape, setLastShape] = useState<'map' | 'hex'>('map')
@@ -120,7 +125,11 @@ export default function OneNationLens({ seats, statics, mode, title, onMode, onS
   const lanes = useMemo(() => flowLanes(flow?.rows ?? []), [flow])
   const flowById = useMemo(() => new Map((flow?.rows ?? []).map((r) => [r.id, r] as const)), [flow])
   // Closing the lens puts the choice back to One Nation, so it opens there next time.
-  useEffect(() => resetParty, [])
+  // The URL names the party on open (VE-331), which also restores it after StrictMode's mount, clean-up, mount in development.
+  useEffect(() => {
+    setParty(partyFromSearch(location.search))
+    return resetParty
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -144,6 +153,14 @@ export default function OneNationLens({ seats, statics, mode, title, onMode, onS
   const byId = useMemo(() => new Map(list.map((r) => [r.id, r] as const)), [list])
   const max = useMemo(() => rampMax(list.filter((r) => !r.notStanding && !r.noFigures).map((r) => r.pct)), [list])
   const measure = MEASURES.find((m) => m.key === measureKey) ?? MEASURES[0]!
+  // VE-331: keep the address bar in step with the choices (defaults omitted). The party and sort are written here; the Seat
+  // profile view is App's measure=profile (from the mode), and this adds or clears only Other votes.
+  useEffect(() => writeLensParam('party', party === DEFAULT_PARTY ? null : party), [party])
+  useEffect(() => writeLensParam('sort', measure.key === MEASURES[0]!.key ? null : SORT_CODES[measure.key]), [measure.key])
+  useEffect(() => {
+    if (flowOn) writeLensParam('measure', 'flow')
+    else if (new URLSearchParams(location.search).get('measure') === 'flow') writeLensParam('measure', null)
+  }, [flowOn])
   const censusById = useMemo(() => new Map((ready?.districts ?? []).map((s) => [s.district_id, s] as const)), [ready])
   const bands = useMemo(
     () =>

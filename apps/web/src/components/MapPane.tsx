@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { DistrictStatic } from '@vic26/schema'
 import type { GeoCollection } from '../data/types'
 import type { Seat } from '../derive/seats'
@@ -65,6 +65,8 @@ interface Props {
   colour?: Colour
   /** VE-321: the seat card on hover (the main colour views); off under a More ways lens, which has its own labels. */
   seatCards?: boolean
+  /** VE-330: the polling place card for a hovered or focused dot; null keeps the short label. */
+  boothCard?: (d: BoothDot) => ReactNode | null
 }
 
 /** Is the paper dark? Picks which way the quiet marks lean: a light line on dark, a dark line on light. */
@@ -130,7 +132,7 @@ const ZOOMED = 0.97
  * Each layer's paths sit under one matrix group, set by hand during a gesture (a React render per frame would be
  * wasteful); the blur and shadow filters sit outside that group, so they stay in screen pixels as the map zooms.
  */
-export function MapPane({ apiRef, districts, seats, paints, certainty, selected, pop, onSelect, ring = null, dots = null, flash = null, onPickBooth, pickedBooth = null, railOpen = false, rest = false, colour = 'leader', seatCards = true }: Props) {
+export function MapPane({ apiRef, districts, seats, paints, certainty, selected, pop, onSelect, ring = null, dots = null, flash = null, onPickBooth, pickedBooth = null, railOpen = false, rest = false, colour = 'leader', seatCards = true, boothCard }: Props) {
   const pal = usePalette()
   const fx = useFx()
   // Phones show one Victoria map the reader pinches and pans (ADR 0032, VE-217); the Melbourne close-up is gone.
@@ -717,11 +719,11 @@ export function MapPane({ apiRef, districts, seats, paints, certainty, selected,
               ),
           )}
           {/* One quiet shadow under the whole sharp layer, not one per seat. */}
-          <filter id="map-shadow" filterUnits="userSpaceOnUse" {...region}>
+          <filter id="map-shadow" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB" {...region}>
             <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor={shadow} />
           </filter>
           {/* Gains (VE-156): the soft lift under the seats that changed hands, one shadow for the whole layer. */}
-          <filter id="map-lift" filterUnits="userSpaceOnUse" {...region}>
+          <filter id="map-lift" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB" {...region}>
             <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor="rgba(0, 0, 0, 0.35)" />
           </filter>
         </defs>
@@ -830,7 +832,11 @@ export function MapPane({ apiRef, districts, seats, paints, certainty, selected,
           <SeatCard card={seatCard(seats.get(seatTip.id)!, colour, districts.features.find((f) => f.properties.district_id === seatTip.id)?.properties)} />
         </HexLabel>
       )}
-      {tipDot && boothTip && <HexLabel key={tipDot.id} text={boothLabel(tipDot)} anchor={boothTip.anchor} bounds={{ width: size.w, height: size.h }} keyboard={boothTip.keyboard} />}
+      {tipDot && boothTip && (
+        <HexLabel key={tipDot.id} text={boothLabel(tipDot)} anchor={boothTip.anchor} bounds={{ width: size.w, height: size.h }} keyboard={boothTip.keyboard}>
+          {boothCard?.(tipDot) ?? undefined}
+        </HexLabel>
+      )}
       {/* Phones only (CSS), while zoomed in: back to the whole state (VE-217). Desktop keeps its outline button below. */}
       <button type="button" className="map-whole" data-testid="map-whole" title="Show all of Victoria" onClick={() => ctl.current?.fit()}>
         Whole state

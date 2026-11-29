@@ -1,10 +1,13 @@
-import type { PlaceInput, SeatNow } from '../../derive/boothPanel'
+import { placePanel, type PlaceInput, type PlacePanel, type SeatNow } from '../../derive/boothPanel'
 import type { BoothData } from './data'
 import type { BoothStatic } from './model'
 import { colocatedPlaces, jointCentres, normaliseName, type CentreMember, type ColocatedMember } from '../../derive/jointCentres'
 import { outsideOwnDistrict } from '../../derive/pointInDistrict'
 import type { GeoCollection } from '../../data/types'
 import { closedFor } from '../../data/closedPlaces'
+
+/** The seat line of a centre dot that adds several districts' records together (VE-301). */
+export const SEVERAL_SEATS = 'Several seats'
 
 const centreCache = new WeakMap<object, Map<number, CentreMember[]>>()
 /** The joint voting centres in the booth set (VE-292), computed once per load. */
@@ -91,14 +94,27 @@ export function placeInput(d: BoothData, id: number, c: PanelContext): { input: 
     },
     others: placesInSeat(d, found.place.districtId),
     centre: centreButtons(colocatedOf(d).get(id) ?? [], new Map([...c.seats].map(([k, s]) => [k, s.name]))),
-    redirectId: redirectOf(d, found.place),
+    redirectId: redirectOf(d, found.place, c.at),
     outside: found.isEvc && c.districts !== undefined && outsideOf(d, c.districts).has(id),
   }
 }
 
+/**
+ * VE-330: the panel's figures for the place a dot opens, for the hover card. Null for a centre whose dot adds several
+ * seats' records together (its pick is only one of them, so its figures would not be the dot's) and for an unknown place.
+ * Only the figures the card shows are read, so the mates and the night's ticks are left out.
+ */
+export function dotPanel(d: Pick<BoothData, 'booths' | 'evc' | 'byBooth'>, dot: { pick: number; evc?: true; seatName: string }, c: Omit<PanelContext, 'districts'>): PlacePanel | null {
+  if (dot.evc && dot.seatName === SEVERAL_SEATS) return null
+  const found = findPlace(d, dot.pick)
+  const seat = found ? c.seats.get(found.place.districtId) : undefined
+  if (!found || !seat) return null
+  return placePanel({ place: found.place, isEvc: found.isEvc, rows: d.byBooth.get(dot.pick), at: c.at, seat, mates: [], sameElection: c.sameElection, ticks: [] })
+}
+
 /** VE-306: where a closed place's votes are counted, as a place id in the same district; null when the place is open or the redirect is not in the data. */
-export function redirectOf(d: Pick<BoothData, 'booths'>, place: BoothStatic): number | null {
-  const closed = closedFor(place.districtId, place.name)
+export function redirectOf(d: Pick<BoothData, 'booths'>, place: BoothStatic, at: number): number | null {
+  const closed = closedFor(place.districtId, place.name, at)
   if (!closed) return null
   const want = normaliseName(closed.redirect.name)
   return d.booths.find((b) => b.districtId === place.districtId && normaliseName(b.name) === want)?.id ?? null
