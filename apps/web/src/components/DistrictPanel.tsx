@@ -59,6 +59,8 @@ export interface Night {
   total: number
   startLabel: string
   endLabel: string
+  /** VE-340: the night's history is still loading, so the line waits and says so quietly. */
+  pending?: boolean
 }
 
 /** Reads the current motion setting (the Animations switch, or the ?motion override the demo and e2e use). */
@@ -279,7 +281,7 @@ const NIGHT_RANGE = 30
 /** The rail's count pulse at panel width: the dashed line is the 2022 holder's level; above it the holder is ahead. */
 function NightLine({ seat: s, night, doubt }: { seat: Seat; night: Night; doubt: PairDoubt | null }) {
   const pal = usePalette()
-  const d = sparkPath(night.series, night.total, NIGHT_W, NIGHT_H, NIGHT_RANGE)
+  const d = night.pending ? '' : sparkPath(night.series, night.total, NIGHT_W, NIGHT_H, NIGHT_RANGE)
   // VE-324: with the VEC's pair in doubt the line is that pair's margin, so it is named as such.
   const sides = nightLabels({ holder: s.base ? PARTY_NAMES[s.base] : null, pair: doubt ? { a: PARTY_NAMES[doubt.a], b: PARTY_NAMES[doubt.b] } : null })
   return (
@@ -293,7 +295,7 @@ function NightLine({ seat: s, night, doubt }: { seat: Seat; night: Night; doubt:
           {d && <path className="night__line" d={d} style={{ stroke: leaderCss(s, pal) }} />}
         </svg>
       </div>
-      <figcaption><span>{night.startLabel}</span><span>{night.endLabel}</span></figcaption>
+      <figcaption>{night.pending ? <span data-testid="night-loading">Loading the night</span> : <><span>{night.startLabel}</span><span>{night.endLabel}</span></>}</figcaption>
     </figure>
   )
 }

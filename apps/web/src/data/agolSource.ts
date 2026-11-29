@@ -30,6 +30,10 @@ interface QueryJson<A> {
 }
 
 const PAGE = 2000
+/** History pages in flight at once (VE-340): enough to hide a phone's round trips, few enough to be polite to AGOL. */
+const PARALLEL = 4
+/** Only the fields the timeline reads (VE-340): outFields=* also sent the object id on every row. */
+const HISTORY_FIELDS: readonly string[] = LAYERS.district_history.fields.map((f) => f.name)
 /** With a pointer, still read the AGOL status row this often: the operator can edit it (ADR 0009) without the pointer changing. */
 export const CROSS_CHECK_MS = 5 * 60_000
 
@@ -68,6 +72,74 @@ export function createAgolSource({
     }
   }
 
+  /**
+   * The schema's history fields that this view's layer actually has, read once from the layer's description. AGOL
+   * rejects a whole query for one unknown outField, and the live view's history has no elected_party or tcp_total
+   * (ADR 0036). Asked alongside the count, so it costs no extra round trip. If the description cannot be read, '*'.
+   */
+  let historyFieldsP: Promise<string> | null = null
+  function historyFields(): Promise<string> {
+    historyFieldsP ??= fetchJson<{ fields?: { name: string }[] }>(`${url}/${LAYERS.district_history.id}?f=json`)
+      .then((d) => {
+        const has = new Set((d.fields ?? []).map((f) => f.name))
+        const out = HISTORY_FIELDS.filter((f) => has.has(f))
+        return out.includes('snapshot_at') && out.includes('district_id') ? out.join(',') : '*'
+      })
+      .catch(() => {
+        historyFieldsP = null
+        return '*'
+      })
+    return historyFieldsP
+  }
+
+  /**
+   * VE-340: the night's history is thousands of rows, and reading the 1000-row pages one after another took about 19 round
+   * trips on a phone. Ask for the count alongside the first page, then fetch the rest a few at a time, stepping by the rows
+   * the first page actually held (VE-316). Any failed page throws, so the caller keeps what it had and retries (VE-338).
+   * A short page or a count that moved between reads is finished one page at a time, so no row is skipped.
+   */
+  async function historyRows(where: string): Promise<DistrictHistoryRow[]> {
+    const layer = LAYERS.district_history.id
+    const countP = fetchJson<{ count?: number; error?: { message: string } }>(query(layer, { f: 'json', returnCountOnly: 'true', where }))
+      .then((r) => (typeof r.count === 'number' ? r.count : null))
+      .catch(() => null)
+    // A stable order, or offset paging can repeat or skip rows.
+    const params = { where, outFields: await historyFields(), orderByFields: 'snapshot_at,district_id' }
+    const page = async (offset: number) => {
+      const res = await fetchJson<QueryJson<DistrictHistoryRow>>(
+        query(layer, { f: 'json', returnGeometry: 'false', resultOffset: String(offset), resultRecordCount: String(PAGE), ...params }),
+      )
+      if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
+      return { got: (res.features ?? []).map((f) => f.attributes), more: res.exceededTransferLimit === true }
+    }
+    const first = await page(0)
+    const out = [...first.got]
+    if (!first.more || first.got.length === 0) return out
+    const step = first.got.length
+    const count = await countP
+    if (count === null) {
+      // No count (an older service, or the count read failed): one page after another, as before.
+      for (let offset = step; ; ) {
+        const p = await page(offset)
+        out.push(...p.got)
+        if (!p.more || p.got.length === 0) return out
+        offset += p.got.length
+      }
+    }
+    const offsets: number[] = []
+    for (let o = step; o < count; o += step) offsets.push(o)
+    for (let i = 0; i < offsets.length; i += PARALLEL) {
+      const batch = await Promise.all(offsets.slice(i, i + PARALLEL).map(async (o) => ({ o, ...(await page(o)) })))
+      for (const b of batch) {
+        // Every page but the last is a full one. A short page or a count that moved (rows appended between reads) would
+        // leave a gap or a repeat, so fail the read and let the retry start clean.
+        if (b.got.length !== Math.min(step, count - b.o)) throw new Error(`layer ${layer}: history paging moved at offset ${b.o}`)
+        out.push(...b.got)
+      }
+    }
+    return out
+  }
+
   const geojson = async <P,>(layer: number): Promise<GeoCollection<P>> => {
     const res = await fetchJson<GeoCollection<P> & { error?: { message: string } }>(query(layer, { f: 'geojson', outSR: '4326' }))
     if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
@@ -78,6 +150,9 @@ export function createAgolSource({
   let lastRow: StatusAttributes | null = null
   let lastRowAt = 0
   let fellBack = false
+  /** History rows read so far, by snapshot and seat, and the newest snapshot_at among them (VE-340). */
+  const held = new Map<string, DistrictHistoryRow>()
+  let heldAt: number | null = null
 
   // Null when the table has no row: the live view holds statics only until ingest's first live publish, so an empty
   // table is the expected state before results, not a fault (VE-233). The caller decides what an empty read means.
@@ -132,6 +207,24 @@ export function createAgolSource({
       return agolStatus()
     },
 
+    async latest(): Promise<Timeline | null> {
+      // VE-340: the headline, tally and map need only the newest figures, which the districts layer holds (88 rows, one
+      // read), so a phone draws them long before the night's history (6,000 rows or more) arrives. Null when there is no
+      // confirmed snapshot, or the layer is not on the status row's snapshot (a publish in progress): wait for history then.
+      const st = lastRow ?? (await agolStatus())
+      if (!st || st.snapshot_id === null || st.snapshot_at === null) return null
+      const fields = HISTORY_FIELDS.filter((f) => f !== 'snapshot_at' && f !== 'tcp_total')
+      const got = await rows<Omit<DistrictHistoryRow, 'snapshot_at' | 'tcp_total'>>(LAYERS.districts.id, { outFields: fields.join(',') })
+      if (got.length === 0 || got.some((r) => r.snapshot_id !== st.snapshot_id)) return null
+      const snapshotId = st.snapshot_id
+      const snapshotAt = st.snapshot_at
+      const now: DistrictHistoryRow[] = got.map((r) => ({ ...r, snapshot_at: snapshotAt, tcp_total: null }))
+      const statics = await this.statics()
+      const enrolment = enrolmentByDistrict(now, statics.districtById.values())
+      const countedPct = typeof st.votes_counted_pct === 'number' ? st.votes_counted_pct : statewidePct(now, enrolment)
+      return { ticks: [{ snapshotId, snapshotAt, countedPct, synthetic: false }], rows: [now], enrolment, historyPending: true }
+    },
+
     async timeline(): Promise<Timeline> {
       // Timeline, Rewind and the sparkline all read this one bounded set. History is written before the status row
       // (hard rule 5), so after a part-failed publish the layer holds rows for a snapshot status has not confirmed: read
@@ -142,9 +235,16 @@ export function createAgolSource({
       const confirmed = (lastRow ?? (await agolStatus()))?.snapshot_at
       if (confirmed === null || confirmed === undefined) return { ticks: [], rows: [] }
       const upTo = `snapshot_at <= ${timestampLiteral(Math.ceil(confirmed / 1000) * 1000)}`
-      const all = (await rows<DistrictHistoryRow>(LAYERS.district_history.id, { where: upTo, orderByFields: 'snapshot_at' })).filter(
-        (r) => r.snapshot_at <= confirmed,
-      )
+      // VE-340: after the first load only the newest held snapshot and anything after it are read, so a new snapshot costs
+      // about 176 rows, not the whole night again. Re-reading the newest held one (>=) means an ingest re-run of it (same
+      // snapshot, new ingested_at) replaces its rows: they are keyed by snapshot and seat. A failed read throws before anything is merged.
+      const where = heldAt === null ? upTo : `snapshot_at >= ${timestampLiteral(heldAt)} AND ${upTo}`
+      const fresh = (await historyRows(where)).filter((r) => r.snapshot_at <= confirmed)
+      for (const r of fresh) {
+        held.set(`${r.snapshot_id}|${r.district_id}`, r)
+        if (heldAt === null || r.snapshot_at > heldAt) heldAt = r.snapshot_at
+      }
+      const all = [...held.values()].filter((r) => r.snapshot_at <= confirmed)
       const statics = await this.statics()
       // VE-247: the layer's static enrolment is the 2022 baseline, so the statewide figure uses each seat's 2026 enrolment
       // worked back from its own pct_counted (votes-weighted), and the newest tick takes the status row's votes_counted_pct

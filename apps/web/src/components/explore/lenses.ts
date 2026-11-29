@@ -27,6 +27,8 @@ export interface LensDef {
   Thumb: ComponentType
   /** The shape the lens opens on from the sheet (FB-130: swing opens on Hex). Absent means Map. */
   defaultMode?: ExploreMode
+  /** VE-341: the shape the lens opens on on a phone. Absent means Hex (VE-235). */
+  phoneMode?: ExploreMode
   /** Lazy, so a lens costs nothing until it is opened. */
   Lens: LazyExoticComponent<ComponentType<LensProps>>
 }
@@ -41,6 +43,8 @@ export const LENSES: readonly LensDef[] = [
     question: 'Which way did each seat move since 2022?',
     Thumb: ArrowsThumb,
     defaultMode: 'hex',
+    // VE-341 (Simon, 29 Nov): on a phone the arrows crowd the small metro seats, so the ranked list of seats leads.
+    phoneMode: 'strip',
     Lens: lazy(() => import('./arrows/ArrowsLens')),
   },
   {
@@ -99,5 +103,5 @@ const PHONE_WIDTH = '(max-width: 699px)'
  */
 export function lensStartMode(def: LensDef | undefined): ExploreMode {
   const phone = typeof matchMedia === 'function' && matchMedia(PHONE_WIDTH).matches
-  return phone ? 'hex' : def?.defaultMode ?? 'map'
+  return phone ? def?.phoneMode ?? 'hex' : def?.defaultMode ?? 'map'
 }

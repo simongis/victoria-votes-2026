@@ -46,7 +46,7 @@ interface Props {
   pulse: ReadonlyMap<number, readonly (number | null)[]>
   /** The tick on screen: lines are drawn up to it, so scrubbing grows them. */
   shownIdx: number
-  /** Ticks in the night so far, the width every line is spread over. */
+  /** Ticks in the night so far, the width every line is spread over. 0 while the history loads (VE-340): no lines yet. */
   total: number
   /** Statewide share of enrolment counted: under HEADLINE_MIN_PCT the Close seats chip is not offered (VE-166). */
   countedPct: number
@@ -64,9 +64,10 @@ interface Props {
 
 /** The count pulse: a dashed zero line (the 2022 holder level with the rest) and the margin line over the night. */
 function Spark({ series, total, colour }: { series: readonly (number | null)[]; total: number; colour: string }) {
-  const d = sparkPath(series, total, SPARK_W, SPARK_H, SPARK_RANGE)
+  // VE-340: total 0 means the night's history is still loading; the dashed line alone, faint, until it arrives.
+  const d = total > 0 ? sparkPath(series, total, SPARK_W, SPARK_H, SPARK_RANGE) : ''
   return (
-    <svg className="spark" width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false">
+    <svg className={total > 0 ? 'spark' : 'spark spark--loading'} width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false">
       <line className="spark__mid" x1="0" x2={SPARK_W} y1={SPARK_H / 2} y2={SPARK_H / 2} />
       {d && <path className="spark__line" d={d} style={{ stroke: colour }} />}
     </svg>

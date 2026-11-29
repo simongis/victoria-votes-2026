@@ -27,6 +27,26 @@ const MODES: readonly { mode: ExploreMode; label: string }[] = [
 /** Pixels per point of swing, picked so a 5-point swing is about a seat wide (Hex) or a country seat wide (Map). */
 const PX_PER_PT = { map: { wide: 12, narrow: 7 }, hex: { wide: 10, narrow: 5.5 } } as const
 const NARROW_PX = 700
+/**
+ * VE-341 (Simon, 29 Nov: "looking a bit weird on phones"): under 600 px the Map is dropped (59 seats under 10 px, so the
+ * metro arrows piled into one tangle) and the Hex arrows are shorter and capped, so each stays near its own hexagon.
+ */
+const PHONE_QUERY = '(max-width: 599px)'
+const PHONE_HEX = { ppp: 2.4, maxLen: 30, maxMover: 13 } as const
+
+function usePhone(): boolean {
+  const get = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches
+  const [on, setOn] = useState(get)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const mq = matchMedia(PHONE_QUERY)
+    const read = () => setOn(mq.matches)
+    read()
+    mq.addEventListener('change', read)
+    return () => mq.removeEventListener('change', read)
+  }, [])
+  return on
+}
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as Rgb
 
@@ -50,8 +70,8 @@ function ArrowDraw({ t, ink, halo }: { t: Taper; ink: string; halo: string }) {
  * The biggest first-preference mover in a seat that is not Labor v Coalition (VE-130): a party-coloured triangle, up for a
  * gain and down for a loss, taller with the points. A triangle, not an arrow, so it never reads as a two-candidate swing.
  */
-function MoverMark({ mover, halo, pal }: { mover: Mover; halo: string; pal: Palette }) {
-  const h = Math.min(24, Math.max(7, 6 + Math.abs(mover.change) * 1.8))
+function MoverMark({ mover, halo, pal, max = 24 }: { mover: Mover; halo: string; pal: Palette; max?: number }) {
+  const h = Math.min(max, Math.max(7, 6 + Math.abs(mover.change) * 1.8))
   const w = h * 0.95
   const up = mover.change >= 0
   const pts = up ? `0,${-h / 2} ${w / 2},${h / 2} ${-w / 2},${h / 2}` : `0,${h / 2} ${w / 2},${-h / 2} ${-w / 2},${-h / 2}`
@@ -78,8 +98,15 @@ function Dot({ kind }: { kind: 'early' | 'other' | 'flat' | 'changed' }) {
  * Swing arrows (FB-109, FB-110): which way each seat moved since the last election, toward Labor or toward the Coalition.
  * One lens, three ways to draw it: the Map, the Hex, and a ranked strip. The rules are in derive/arrows.ts.
  */
-export default function ArrowsLens({ seats, statics, mode, title, onMode }: LensProps) {
+export default function ArrowsLens({ seats, statics, mode: asked, title, onMode }: LensProps) {
   const pal = usePalette()
+  const phone = usePhone()
+  // A shared ?mode=map link opened on a phone shows the ranked list rather than the crowded map.
+  const mode: ExploreMode = phone && asked === 'map' ? 'strip' : asked
+  const modes = phone ? MODES.filter((m) => m.mode !== 'map') : MODES
+  const phoneHex = phone && mode === 'hex'
+  // The ranked list draws only arrows, so on a phone its key keeps just the two arrow entries and stays on one line.
+  const marksKey = !(phone && mode === 'strip')
   const [stageRef, size] = useSize<HTMLDivElement>()
   const [tier, setTier] = useState<Tier | null>(null)
   const [hover, setHover] = useState<number | null>(null)
@@ -136,7 +163,7 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
     <div className="arrows" data-mode={mode}>
       <LensBar
         title={title}
-        modes={MODES}
+        modes={modes}
         mode={mode}
         onMode={onMode}
         info={
@@ -168,7 +195,13 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
                 const mover = m.kind === 'other' ? biggestMover(movers.get(it.id)) : undefined
                 return (
                   <g key={it.id} transform={`translate(${it.cx} ${it.cy}) scale(${1 / ppu})`} pointerEvents="none" data-mark={mover ? 'mover' : m.kind}>
-                    {m.kind === 'arrow' ? <ArrowShape len={arrowLength(m.pts, ppp)} toward={m.toward} halo={paper} /> : mover ? <MoverMark mover={mover} halo={paper} pal={pal} /> : <Dot kind={m.kind} />}
+                    {m.kind === 'arrow' ? (
+                      <ArrowShape len={phoneHex ? Math.min(PHONE_HEX.maxLen, arrowLength(m.pts, PHONE_HEX.ppp)) : arrowLength(m.pts, ppp)} toward={m.toward} halo={paper} />
+                    ) : mover ? (
+                      <MoverMark mover={mover} halo={paper} pal={pal} max={phoneHex ? PHONE_HEX.maxMover : undefined} />
+                    ) : (
+                      <Dot kind={m.kind} />
+                    )}
                   </g>
                 )
               })}
@@ -206,7 +239,7 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
           </svg>
           Toward the Coalition
         </li>
-        {anyMover && (
+        {marksKey && anyMover && (
           <li data-testid="arrows-legend-mover">
             <svg width="24" height="14" viewBox="0 -7 24 14" aria-hidden focusable="false">
               <polygon points="6,-5 11,4 1,4" fill="var(--color-text-subtle)" />
@@ -217,17 +250,19 @@ export default function ArrowsLens({ seats, statics, mode, title, onMode }: Lens
           </li>
         )}
         {/* VE-153: once every seat has enough counted, nothing is "too early", so the key drops it. */}
-        {counts.all > counts.ready && (
+        {marksKey && counts.all > counts.ready && (
           <li>
             <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden focusable="false"><Dot kind="early" /></svg>
             Too early
           </li>
         )}
-        <li>
-          <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden focusable="false"><Dot kind="other" /></svg>
-          Not Labor v Coalition
-        </li>
-        {[...marks.values()].some((m) => m.kind === 'changed') && (
+        {marksKey && (
+          <li>
+            <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden focusable="false"><Dot kind="other" /></svg>
+            Not Labor v Coalition
+          </li>
+        )}
+        {marksKey && [...marks.values()].some((m) => m.kind === 'changed') && (
           <li data-testid="arrows-legend-changed">
             <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden focusable="false"><Dot kind="changed" /></svg>
             Different contest from 2022
@@ -291,14 +326,15 @@ function Card({ r, pal }: { r: Readout; pal: Palette }) {
 function Strip({ marks, width, paper, active }: { marks: Map<number, Mark>; width: number; paper: string; active: number | null }) {
   const rows = useMemo(() => rankedArrows(marks.values()), [marks])
   const W = Math.min(760, Math.max(300, width))
-  const top = 46
+  const top = 58
   const rh = 15
   const H = top + Math.max(rows.length, 1) * rh + 10
   const mid = W / 2
   const maxAbs = rows.reduce((a, r) => Math.max(a, Math.abs(r.pts)), 0)
-  const need = Math.min(10, Math.max(2, Math.ceil(maxAbs)))
-  const step = need <= 4 ? 1 : 2
-  // The axis runs out from 0 in whole steps, so its labels are 2, 4, 6 and never 1, 3, 5.
+  // VE-341: the live night ran 15 to 20 points, so a cap of 10 flattened every long arrow to the same length; 25 keeps the order readable.
+  const need = Math.min(25, Math.max(2, Math.ceil(maxAbs)))
+  const step = need <= 4 ? 1 : need <= 10 ? 2 : 5
+  // The axis runs out from 0 in whole steps of 1, 2 or 5, so its labels are 2, 4, 6 or 5, 10, 15, never 1, 3, 5.
   const R = Math.ceil(need / step) * step
   const ppp = (W / 2 - 14) / R
   const ticks: number[] = []

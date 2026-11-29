@@ -449,6 +449,8 @@
 .sortbtn__arrow { display: inline-block; min-width: 8px; font-size: 8px; }
 /* The count pulse: the 2022 holder's margin over the night. The dashed line is zero (level); under it the holder trails. */
 .spark { display: block; overflow: visible; }
+/* VE-340: the night's history is still loading, so only a faint level line shows. */
+.spark--loading { opacity: 0.4; }
 .spark__mid { stroke: var(--color-border-strong); stroke-width: 1; stroke-dasharray: 2 2; }
 .spark__line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 
@@ -865,6 +867,9 @@
   .tl__lanes { --lp: 8px; flex: 1 1 0; min-width: 0; grid-template-rows: 10px 10px; row-gap: 6px; padding: 14px 0 3px var(--space-2); }
   .tl__bar { height: 10px; }
   .tl__key { flex: 0 1 46%; padding: 0 var(--space-2) 1px 0; }
+  /* VE-336: the key wraps to two rows here, 20 px apart, so the 44 px touch target of each chip reached over the row above and the later row took its taps
+     (Lib and Nats could not be tapped). Each chip's target is now its own height (still 44 px wide or more). */
+  .tl__key .tl__chip::after { top: 0; height: 100%; transform: translateX(-50%); }
   .app .band { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); padding-block: 2px; }
   .band > .band__top { grid-column: 1; grid-row: 1; height: auto; padding: 0 0 0 var(--space-3); }
   .band > .tl { grid-column: 2; grid-row: 1; min-width: 0; }

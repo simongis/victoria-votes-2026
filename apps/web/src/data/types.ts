@@ -40,4 +40,6 @@ export interface Timeline {
   rows: DistrictHistoryRow[][]
   /** Enrolment per district for this election (VE-247), never the static layer's 2022 baseline on the live view. Absent: derive from each row. */
   enrolment?: ReadonlyMap<number, number>
+  /** VE-340: only the latest tick, from the districts layer, while the night's history loads; Rewind and the lines wait. */
+  historyPending?: boolean
 }

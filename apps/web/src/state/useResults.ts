@@ -31,6 +31,23 @@ export function readStatusOutcome(s: unknown, sawRow: boolean): StatusOutcome {
 }
 
 /**
+ * VE-340: on the first load, draw the current figures (one cheap read) before the night's history, so a slow phone shows
+ * the headline, tally and map within seconds. Once history is held, a new snapshot is a small incremental read, so the
+ * latest step is skipped. A failed latest read only costs the early draw; a failed history read rejects (VE-338).
+ */
+export async function loadFigures(
+  source: Pick<ResultsSource, 'timeline' | 'latest'>,
+  haveHistory: boolean,
+  show: (t: Timeline) => void,
+): Promise<Timeline> {
+  if (!haveHistory && source.latest) {
+    const early = await source.latest().catch(() => null)
+    if (early) show(early)
+  }
+  return source.timeline()
+}
+
+/**
  * Checks status on the polite schedule of data/pollPlan.ts (VE-54) and fetches the timeline only when status says
  * there is something new (and the kill switch allows it). Everything on screen stays put through a failed poll.
  */
@@ -61,6 +78,7 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
     let alive = true
     let held: HeldStamp | null = null
     let sawRow = false
+    let haveHistory = false
     // startPolling runs one check at a time, so there is no in-flight guard here.
     const check = async () => {
       const raw = await source.status()
@@ -84,9 +102,10 @@ export function useResults(source: ResultsSource, opts: { publicBuild?: boolean 
       setStatus(s)
       // A public build never fetches the figures behind a row that is not live data (hard rule 2).
       if (!(publicBuild && s.data_mode !== 'live') && shouldFetch(held, s)) {
-        const t = await source.timeline()
+        const t = await loadFigures(source, haveHistory, (early) => alive && setTimeline(early))
         if (!alive) return { snapshotAt: s.snapshot_at, state: s.state }
         held = { snapshot_id: s.snapshot_id, ingested_at: s.ingested_at }
+        haveHistory = true
         setTimeline(t)
       }
       setError(null)

@@ -232,5 +232,19 @@
 .band:has(.info__pop) { z-index: var(--z-popover); }
 
 /* VE-337: the lane words. "leading" stays on a phone; the declared count is for roomier screens. */
-.tl__lead { font-weight: 400; font-size: 0.85em; }
+.tl__lead { font-weight: 400; font-size: max(12px, 0.85em); } /* 12 px floor on phones (ve227) */
 @media (max-width: 1023px) { .tl__lead-decl { display: none; } }
+
+/* VE-342: a phone held sideways. The tally (lanes, 45 label, key chips) shared a row with the title, the marker, the pill and About and ran under
+   them once "leading" and the Final pill were long. Two rules: About's corner is kept clear of the tally, and the 45 label ends at its line
+   instead of centring on it (it hung over the key). Where the title row leaves the tally too little room (a 664 px iPhone, an SE), the tally
+   takes its own row under the title row instead. Portrait is untouched. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 500px) {
+  .app .band > .tl { padding-right: 52px; }
+  .app .tl__maj { transform: translateX(-100%); }
+}
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
+  .app .band { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .app .band > .band__top { padding-right: 58px; }
+  .app .band > .tl { grid-column: 1; grid-row: 2; padding-right: 0; }
+}

@@ -254,6 +254,8 @@ export function App() {
   const allWon = useMemo(() => isFinal(seats.values()), [seats])
   const tick = timeline?.ticks[idx] ?? null
   const ticks = useMemo(() => timeline?.ticks ?? [], [timeline])
+  // VE-340: the first draw can be the latest figures alone while the night's history loads; Rewind and the lines wait.
+  const historyPending = timeline?.historyPending === true
   const nightStart = ticks[0]?.snapshotAt ?? 0
   const label = useCallback((ms: number) => clockLabel(ms, nightStart), [nightStart])
 
@@ -313,7 +315,8 @@ export function App() {
   useEffect(() => {
     if (!pendingLink) return
     const def = LENSES.find((l) => l.id === pendingLink.link.lens)
-    const loaded = !!timeline && !!statics && idx >= 0 && getNight().total === ticks.length
+    // VE-340: a lens that reads the night waits for the history, not the one-tick early draw.
+    const loaded = !!timeline && !timeline.historyPending && !!statics && idx >= 0 && getNight().total === ticks.length
     const out = resolveExploreLink(pendingLink.link, pendingLink.modeGiven, {
       known: !!def,
       // A link needs only something to show (one arrow or level bar); the Trust chip's ten-seat bar is for offering the lens (FB-148).
@@ -824,7 +827,7 @@ export function App() {
               onSelect={select}
               pulse={pulse}
               shownIdx={idx}
-              total={ticks.length}
+              total={historyPending ? 0 : ticks.length}
               countedPct={tick?.countedPct ?? 0}
               status={railStatus}
               onStatus={pickStatus}
@@ -858,7 +861,7 @@ export function App() {
               district={selectedSeat ? statics.districtById.get(selectedSeat.id) : undefined}
               night={
                 selectedSeat && ticks.length > 0
-                  ? { series: onlyCurrentPair((pulse.get(selectedSeat.id) ?? []).slice(0, idx + 1), pairsAt.get(selectedSeat.id) ?? [], idx), total: ticks.length, startLabel: label(ticks[0]!.snapshotAt), endLabel: label(ticks[ticks.length - 1]!.snapshotAt) }
+                  ? { series: onlyCurrentPair((pulse.get(selectedSeat.id) ?? []).slice(0, idx + 1), pairsAt.get(selectedSeat.id) ?? [], idx), total: ticks.length, startLabel: label(ticks[0]!.snapshotAt), endLabel: label(ticks[ticks.length - 1]!.snapshotAt), pending: historyPending }
                   : null
               }
             />
@@ -866,7 +869,7 @@ export function App() {
         )}
 
         <footer className="footer">
-          {showResults && statics && <Rewind view={view} ticks={ticks} label={label} dispatch={dispatch} base={time.base} />}
+          {showResults && statics && <Rewind view={view} ticks={ticks} label={label} dispatch={dispatch} base={time.base} pending={historyPending} />}
           <span className="footer__fill" />
         </footer>
         <FxAnnouncer seats={seats} />

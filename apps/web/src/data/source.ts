@@ -30,6 +30,11 @@ export interface ResultsSource {
   status(): Promise<StatusAttributes | null>
   /** Every tick up to the current snapshot, with each tick's district rows. */
   timeline(): Promise<Timeline>
+  /**
+   * VE-340: the current figures alone, as a one-tick timeline marked historyPending, cheap enough to draw first on a slow
+   * phone. Null when the source cannot give them consistently with the status row. Absent: the caller waits for timeline().
+   */
+  latest?(): Promise<Timeline | null>
   /** Candidates for one district at one snapshot, or null when the source cannot say. */
   candidates(snapshotId: string, districtId: number): Promise<CandidateAttributes[] | null>
   /** VE-320: every district's candidates at one snapshot (for a party our buckets fold into Others), or null when the source cannot say. */
