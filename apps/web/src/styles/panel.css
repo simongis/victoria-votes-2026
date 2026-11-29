@@ -55,7 +55,7 @@
 
 /* More about the count: one button, then short labelled rows (label left, figure right) with thin bars for shares. */
 .more { display: grid; gap: var(--space-1); }
-.more__toggle { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--color-navy); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.more__toggle { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--color-navy); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
 .more__toggle::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
 .more__toggle[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
 .more__toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

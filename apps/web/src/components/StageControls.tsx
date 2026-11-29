@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CountBadge } from './CountBadge'
 import { createPortal } from 'react-dom'
 import type { PartyBucket } from '@vic26/schema'
@@ -486,6 +486,22 @@ export function ViewSheet({ shape, onShape }: ViewProps) {
       refocus.current = false
       btn.current?.focus()
     }
+  }, [open])
+
+  // VE-347: the menu may not run past the bottom of the screen. Measured, not a fixed number, because how far down the
+  // button sits depends on the band (one or two key rows). The menu scrolls inside the room that is left.
+  useLayoutEffect(() => {
+    if (!open) return
+    const fit = () => {
+      const pop = wrap.current?.querySelector<HTMLElement>('.view-sheet__pop')
+      if (!pop) return
+      pop.style.removeProperty('--view-pop-room')
+      const room = window.innerHeight - pop.getBoundingClientRect().top - 8
+      pop.style.setProperty('--view-pop-room', `${Math.max(120, Math.floor(room))}px`)
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
   }, [open])
 
   useEffect(() => {

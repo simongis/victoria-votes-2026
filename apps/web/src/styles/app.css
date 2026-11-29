@@ -867,9 +867,12 @@
   .tl__lanes { --lp: 8px; flex: 1 1 0; min-width: 0; grid-template-rows: 10px 10px; row-gap: 6px; padding: 14px 0 3px var(--space-2); }
   .tl__bar { height: 10px; }
   .tl__key { flex: 0 1 46%; padding: 0 var(--space-2) 1px 0; }
-  /* VE-336: the key wraps to two rows here, 20 px apart, so the 44 px touch target of each chip reached over the row above and the later row took its taps
-     (Lib and Nats could not be tapped). Each chip's target is now its own height (still 44 px wide or more). */
-  .tl__key .tl__chip::after { top: 0; height: 100%; transform: translateX(-50%); }
+  /* VE-336: the key wraps to two rows here, so a 44 px target on each chip reached over the row above and the later row took its taps
+     (Lib and Nats could not be tapped). VE-347: the target was then cut to the chip's own 18 px, too small for a thumb. It is now 32 px,
+     and a wrapped key's rows sit 32 px apart (12 px of row gap on the 20 px chips), so the targets meet without overlapping. A one-row key
+     is unchanged in height; the extra 12 px appears only when the key wraps. */
+  .tl__key { row-gap: 12px; }
+  .tl__key .tl__chip::after { top: 50%; height: 32px; transform: translate(-50%, -50%); }
   .app .band { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); padding-block: 2px; }
   .band > .band__top { grid-column: 1; grid-row: 1; height: auto; padding: 0 0 0 var(--space-3); }
   .band > .tl { grid-column: 2; grid-row: 1; min-width: 0; }
@@ -960,7 +963,10 @@
 }
 .view-sheet__act:hover { border-color: var(--color-navy); }
 .view-sheet__act:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.view-sheet__pop { max-height: calc(100dvh - 120px); overflow-y: auto; }
+/* VE-347: held sideways (about 390 px tall) the popover started 131 px down and ran 11 px off the bottom, hiding "Rewind the night".
+   ViewSheet measures the room under its button and sets --view-pop-room; the menu scrolls inside that. Portrait has room to spare, so the
+   100dvh - 120px cap still decides there and nothing changes. */
+.view-sheet__pop { max-height: min(calc(100dvh - 120px), var(--view-pop-room, 9999px)); overflow-y: auto; overscroll-behavior: contain; }
 @media (min-width: 1024px) { .rail__top { display: contents; } }
 .rail__doubt, .rail__seats { display: none; }
 @media (max-width: 1023px) { .rail__doubt, .rail__seats { display: inline-flex; align-items: center; } }
