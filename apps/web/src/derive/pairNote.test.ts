@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PartyBucket } from '@vic26/schema'
-import { pairDoubtLine, pairDoubtNote, pairDoubtText, pairLeadWords } from './pairNote'
+import { pairDoubtLine, pairDoubtNote, pairDoubtText, pairLeadWords, seatLeadWords } from './pairNote'
 import type { FpShare, Seat } from './seats'
 
 // VE-293: a seat whose VEC pair is in doubt (VE-224's test) says so in the panel and drops what rests on that pair.
@@ -63,5 +63,14 @@ describe('the panel head and one-line note for a wrong-pair seat (VE-348)', () =
     expect(pairLeadWords(pairDoubtNote(seat({ fp: fp({ ALP: 45, LIB: 35, GRN: 12, OTH: 8 }) })))).toBeNull()
     expect(pairLeadWords(pairDoubtNote({ ...leads, tcpWithheld: true } as Seat))).toBeNull()
     expect(pairLeadWords(pairDoubtNote({ ...leads, state: 'won' } as Seat))).toBeNull()
+  })
+})
+
+describe('seatLeadWords (ADR 0042 decision 4)', () => {
+  it('a withheld in-doubt seat says its fp leader leads on first preferences', () => {
+    expect(seatLeadWords(seat({ tcpWithheld: true, tcp: null, wrongPair: true, fpLeader: 'GRN' } as Partial<Seat>))).toBe('leads on first preferences')
+  })
+  it('an ordinary withheld-less seat has none', () => {
+    expect(seatLeadWords(seat())).toBeNull()
   })
 })

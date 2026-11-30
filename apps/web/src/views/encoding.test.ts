@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readPalette } from '../theme/theme'
-import { LIKELY_FROM_PCT, allDeclared, dimRgb, leadStep, leaderRgb, seatRgb, tintRgb } from './encoding'
+import { LIKELY_FROM_PCT, allDeclared, dimRgb, leadStep, leaderRgb, seatRgb, tintRgb, inDoubtRgb, seatLabel } from './encoding'
 import type { Seat } from '../derive/seats'
 
 const pal = readPalette((n) => ({ '--party-alp': '#ff0000', '--map-tint-base': '#ffffff', '--map-tint-amount': '0.5', '--map-no-result': '#eeeeee', '--map-paper': '#000000' })[n] ?? '')
@@ -58,5 +58,17 @@ describe('allDeclared (VE-142: steps drop once every leading seat is declared)',
     expect(allDeclared([seat({ state: 'won' }), undefined])).toBe(false)
     expect(allDeclared([seat({ leader: null, state: 'none' })])).toBe(false)
     expect(allDeclared([])).toBe(false)
+  })
+})
+
+describe('wrong-pair seat (ADR 0042, VE-351)', () => {
+  const wrong = seat({ leader: null, state: 'none', wrongPair: true, name: 'Eureka' })
+  it('is the in-doubt grey in both encodings, paler than no result and never a party colour', () => {
+    expect(leaderRgb(wrong, pal)).toEqual(inDoubtRgb(pal))
+    expect(seatRgb(wrong, pal)).toEqual(inDoubtRgb(pal))
+    expect(inDoubtRgb(pal)).not.toEqual(pal.noResult)
+  })
+  it('is labelled in doubt, never no figures', () => {
+    expect(seatLabel(wrong)).toBe('Eureka: in doubt, the VEC is counting a different pair')
   })
 })

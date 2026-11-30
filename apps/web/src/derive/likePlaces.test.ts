@@ -179,3 +179,16 @@ describe('likePlacesHeadline: the picked seat gaining', () => {
     expect(likePlacesHeadline(1, FIVE, seats, false).picked).toBe('Ripon: Labor leading, wins it from the Liberals')
   })
 })
+
+describe('a wrong-pair place (ADR 0042, VE-351)', () => {
+  const wrong = { ...mk(2, 'Eureka', null, 'ALP'), wrongPair: true, tcp: { a: 'LIB', b: 'ALP', pctA: 60 } } as unknown as Seat
+  it('reads "In doubt", with no party, not "Not counted yet"', () => {
+    expect(likePlaceRow(wrong)).toEqual({ party: null, line: 'In doubt', held: null })
+  })
+  it('is counted as in doubt in the headline, and not as uncounted', () => {
+    const seats = map(mk(1, 'Ripon', 'ALP', 'ALP'), wrong, mk(3, 'B', 'ALP', 'ALP'), mk(4, 'C', 'LIB', 'LIB'), mk(5, 'D', 'LIB', 'LIB'), mk(6, 'E', 'LIB', 'LIB'))
+    const h = likePlacesHeadline(1, FIVE, seats, false).headline
+    expect(h).toContain('1 in doubt')
+    expect(h).not.toContain('not counted yet')
+  })
+})

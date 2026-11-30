@@ -40,6 +40,8 @@ export function leaderMargin(s: Seat): number | null {
 
 /** Won and firm seats are muted whatever the margin; a leading seat inside the band is close. */
 export function tileState(s: Seat, lead: number | null, final = false): TileState {
+  // ADR 0042 (VE-351): a wrong-pair seat has no leader but a counted pair, so its tile draws (never settled, never shaded close).
+  if (s.wrongPair && lead !== null) return 'open'
   if (s.leader === null || lead === null) return 'none'
   // VE-167: at Final every seat is won, so "settled" would grey the whole lens; the final margin sets the tile instead.
   if (!final && (s.state === 'won' || s.state === 'firm')) return 'settled'
@@ -115,6 +117,8 @@ export function seatRead(r: MultiRow): SeatRead {
 export function multiSentence(r: MultiRow): string {
   const m = seatRead(r)
   if (m.lead === null) return `${r.name}: nothing counted yet.`
+  // The pair's lead is the VEC's early count, not a lead in the seat (ADR 0042).
+  if (r.seat.wrongPair) return `${r.name}: in doubt, the VEC is counting ${r.seat.tcp?.b ? `${partyName(r.seat.tcp.a)} v ${partyName(r.seat.tcp.b)}` : 'a different pair'}.`
   const parts = [`${partyName(m.leader)} ahead by ${points(m.lead)}`]
   if (r.state === 'settled') parts.push(r.seat.state === 'won' ? 'declared' : 'certain')
   else if (r.state === 'close') parts.push(`within ${CLOSE_PTS} points`)
@@ -189,6 +193,8 @@ export function seatFacts(r: MultiRow, final: boolean): SeatFacts {
     // A declared seat has a result, not a lead: "won", never the live-count "ahead".
     leadLine: m.lead === null
       ? 'Nothing counted yet'
+      : s.wrongPair
+        ? `In doubt: the VEC's pair is ${points(m.lead)} apart`
       : s.state === 'won'
         ? `${leaderName ?? 'No one'} won${m.other ? ` (v ${partyName(m.other)})` : ''} by ${points(m.lead)}`
         : `${leaderName ?? 'No one'} ahead${m.other ? ` of ${partyName(m.other)}` : ''} by ${points(m.lead)}`,

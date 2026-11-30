@@ -383,7 +383,7 @@ function Row({ r, selected, mark, line, series, total, scale, final, onSelect }:
           </span>
           <span className="rail__name">{r.name}</span>
           {won && <span className={`rail__won${change?.declared && !fx.reduced ? ' rail__won--new' : ''}`} aria-hidden>Won</span>}
-          <span className="sr-only">{r.leader ? `, ${words ?? r.status}` : ', no figures yet'}</span>
+          <span className="sr-only">{r.leader ? `, ${words ?? r.status}` : r.seat.wrongPair ? ', in doubt, the VEC is counting a different pair' : ', no figures yet'}</span>
           {scale !== null && <span className="sr-only">. {doubtWords(r.seat.marginVotes, r.seat.stillToCount)}</span>}
         </button>
         {scale !== null && <DoubtBars lead={r.seat.marginVotes} left={r.seat.stillToCount} scale={scale} colour={line} withheld={r.seat.tcpWithheld} />}

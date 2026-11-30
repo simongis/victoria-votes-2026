@@ -3,7 +3,7 @@ import type { DistrictStatic } from '@vic26/schema'
 import { readPalette } from '../theme/theme'
 import type { Seat } from './seats'
 import { GAINS_KEEP } from './gains'
-import { BLUR_PX, COLOURS, COUNTED_ALPHA, countedInk, countedRgb, countedScale, countedStep, TRUST_MIN_SEATS, trustReady, SWING_MIN_PCT, trustNaRgb, TRUST_PALETTE, certaintyBand, gainsTintRgb, laborSwing, marginOfTcp, seatPaint, strengthRgb, swingShown, trustAlpha, trustCell, lvcStep, LVC_ALPHA } from './colour'
+import { BLUR_PX, COLOURS, COUNTED_ALPHA, countedInk, countedRgb, countedScale, countedStep, TRUST_MIN_SEATS, trustReady, SWING_MIN_PCT, trustNaRgb, TRUST_PALETTE, certaintyBand, gainsTintRgb, laborSwing, marginOfTcp, seatPaint, strengthRgb, swingShown, trustAlpha, trustCell, lvcStep, LVC_ALPHA, inDoubtRgb } from './colour'
 
 const pal = readPalette(
   (n) => ({ '--party-alp': '#ff0000', '--map-tint-base': '#ffffff', '--map-tint-amount': '0.5', '--map-no-result': '#eeeeee', '--map-paper': '#000000' })[n] ?? '',
@@ -473,5 +473,26 @@ describe('Labor v Coalition colour (VE-297)', () => {
   it('fades a seat outside the pick like every other colour', () => {
     const out = seatPaint(seat(), st(), 'lvc', pal, false)
     expect(out.rgb).not.toEqual(lvc(seat()).rgb)
+  })
+})
+
+// ADR 0042 (VE-351): a seat whose VEC pair leaves out the first-preference leader has no party leader and one neutral fill.
+describe('wrong-pair seats are in doubt in every colour', () => {
+  const wrong = seat({ leader: null, state: 'none', wrongPair: true, fpLeader: 'ONP', tcp: { a: 'LIB', b: 'ALP', pctA: 60 }, pct: 60 })
+  it('uses the in-doubt grey, never stripes (no figures yet) and never a party colour', () => {
+    for (const c of ['leader', 'gains', 'trust', 'lvc', 'certainty'] as const) {
+      const p = seatPaint(wrong, st(), c, pal, true)
+      expect(p.rgb).toEqual(inDoubtRgb(pal))
+      expect(p.empty).toBeUndefined()
+      expect(p.gain).toBeUndefined()
+      expect(p.dash).toBeUndefined()
+    }
+  })
+  it('is paler than the plain no-result grey and differs from no figures', () => {
+    expect(inDoubtRgb(pal)).not.toEqual(pal.noResult)
+    expect(seatPaint(seat({ leader: null, state: 'none', tcp: null }), st(), 'leader', pal, true).empty).toBe(true)
+  })
+  it('is not a gain for anyone, tapped party or not', () => {
+    expect(seatPaint(wrong, st({ base_winner_party: 'LIB' }), 'gains', pal, true, false, 'ONP').gain).toBeUndefined()
   })
 })

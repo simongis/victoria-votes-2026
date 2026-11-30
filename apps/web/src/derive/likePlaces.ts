@@ -65,15 +65,17 @@ function countsHeadline(pickedId: number, five: readonly number[], seats: Readon
   const verb = final ? 'won' : 'lead'
   const subject = top.length > 1 ? `${upFirst(andList(top.map((g) => WHO[g.party])))} each` : upFirst(WHO[top[0]!.party])
   const prep = final ? '' : 'in '
-  const uncounted = total - leaders.length
-  const tail = !final && uncounted > 0 ? `, ${uncounted} not counted yet` : ''
+  // ADR 0042 (VE-351): a wrong-pair seat has no leader but is counted; it is in doubt, not "not counted yet".
+  const doubtful = places.filter((s) => s.wrongPair).length
+  const uncounted = total - leaders.length - doubtful
+  const tail = !final ? `${uncounted > 0 ? `, ${uncounted} not counted yet` : ''}${doubtful > 0 ? `, ${doubtful} in doubt` : ''}` : ''
   let headline = `${subject} ${verb} ${prep}${top[0]!.n} of the ${total} seats most like ${name}${tail}.`
   if (final) {
     if (me?.leader) headline += ` ${name} went to ${WHO[me.leader]}.`
     return { headline, picked: null }
   }
   const gain = me && me.leader && gainShown(me) && me.base ? `, wins it from ${WHO[me.base]}` : ''
-  const picked = me ? (me.leader ? `${name}: ${PARTY_NAMES[me.leader]} ${stateWord(me)}${gain}` : `${name}: not counted yet`) : null
+  const picked = me ? (me.leader ? `${name}: ${PARTY_NAMES[me.leader]} ${stateWord(me)}${gain}` : me.wrongPair ? `${name}: in doubt` : `${name}: not counted yet`) : null
   return { headline, picked }
 }
 
@@ -87,6 +89,7 @@ export interface LikePlaceRow {
 
 /** One place's line in the app's standard words: "Nationals leading, 62%", or "Not counted yet" over "Held by Nationals". */
 export function likePlaceRow(s: Seat): LikePlaceRow {
+  if (!s.leader && s.wrongPair) return { party: null, line: 'In doubt', held: null }
   if (!s.leader) return { party: null, line: 'Not counted yet', held: s.base ? `Held by ${PARTY_NAMES[s.base]}` : null }
   // The leader's share: the two-candidate figure when there is one, else the first-preference share of the leading party.
   const raw = s.tcp ? s.tcp.pctA : (s.fp.find((f) => f.party === s.leader)?.pct ?? null)

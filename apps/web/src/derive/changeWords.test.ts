@@ -50,3 +50,12 @@ describe('changeCounts (VE-326)', () => {
     expect(changeCounts(seats)).toEqual({ changed: 1, ahead: 2, holding: 1, none: 1 })
   })
 })
+
+describe('wrong-pair seat (ADR 0042, VE-351)', () => {
+  const wrong = seat({ leader: null, state: 'none', wrongPair: true, fpLeader: 'ONP', base: 'ALP', changing: false, pairDoubt: true })
+  it('is not changed, ahead or holding, and is counted in none', () => {
+    expect(changeState(wrong)).toBe('none')
+    expect(changeCounts([wrong])).toEqual({ changed: 0, ahead: 0, holding: 0, none: 1 })
+    expect(changeWords(wrong).line).toBe('In doubt, no party ahead')
+  })
+})

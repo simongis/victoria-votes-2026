@@ -45,7 +45,7 @@ export function LikePanel({ seats }: { seats: ReadonlyMap<number, Seat> }) {
         .map((r) => ({
           id: r.id,
           name: r.name,
-          colour: css(r.seat.leader ? leaderRgb(r.seat, pal) : r.seat.base ? stepRgb(r.seat.base, 2, pal) : pal.noResult),
+          colour: css(r.seat.leader || r.seat.wrongPair ? leaderRgb(r.seat, pal) : r.seat.base ? stepRgb(r.seat.base, 2, pal) : pal.noResult),
           mark: r.distance === null ? null : <AlikeMark closeness={far > 0 ? 1 - r.distance / far : 1} />,
           value: r.isPicked ? 'You' : r.rank !== null ? `#${r.rank}` : '-',
           words: sentence(r),

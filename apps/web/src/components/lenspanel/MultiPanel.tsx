@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { sparkPath } from '../../derive/pulse'
-import { leaderCss, stepRgb } from '../../views/encoding'
+import { inDoubtRgb, leaderCss, stepRgb } from '../../views/encoding'
 import { css, usePalette } from '../../theme/theme'
 import { LensPanel, type LensFilterChip, type LensRowView } from './LensPanel'
 import { isFinal } from '../../derive/turnout'
@@ -27,7 +27,7 @@ function LineMark({ r, total }: { r: MultiRow; total: number }) {
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} focusable="false">
       <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="var(--color-border-strong)" strokeWidth="1" strokeDasharray="2 2" />
-      {d && <path data-testid="multi-mark" d={d} fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" stroke={css(r.seat.leader ? stepRgb(r.seat.leader, 2, pal) : pal.noResult)} />}
+      {d && <path data-testid="multi-mark" d={d} fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" stroke={css(r.seat.wrongPair ? inDoubtRgb(pal) : r.seat.leader ? stepRgb(r.seat.leader, 2, pal) : pal.noResult)} />}
     </svg>
   )
 }

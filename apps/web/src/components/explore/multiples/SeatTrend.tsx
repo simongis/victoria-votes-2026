@@ -44,7 +44,7 @@ export function SeatTrend({ row, total, times }: { row: MultiRow; total: number;
   const ex = total > 1 ? (lastI / (total - 1)) * PW : 0
   const ey = last === null ? MID : PAD.t + PH / 2 - (Math.max(-range, Math.min(range, last)) / range) * (PH / 2)
   const endColour = last === null ? colour(null) : colour(read.leader ?? (last >= 0 ? holder : other))
-  const alt =row.lead === null ? `${row.name}: nothing counted yet.` : `${row.name}: the lead over the night, ending with ${partyName(read.leader)} ahead by ${Math.round(read.lead ?? 0)} points.`
+  const alt =row.lead === null ? `${row.name}: nothing counted yet.` : row.seat.wrongPair ? `${row.name}: in doubt. The line is the VEC's early count, ${Math.round(read.lead ?? 0)} points apart.` : `${row.name}: the lead over the night, ending with ${partyName(read.leader)} ahead by ${Math.round(read.lead ?? 0)} points.`
   return (
     <svg className="multi__trend" data-testid="seat-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={alt} focusable="false">
       <defs>

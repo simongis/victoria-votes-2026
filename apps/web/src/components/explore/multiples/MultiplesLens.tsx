@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { sparkPath } from '../../../derive/pulse'
 import { css, usePalette } from '../../../theme/theme'
 import { isFinal } from '../../../derive/turnout'
-import { stepRgb } from '../../../views/encoding'
+import { inDoubtRgb, stepRgb } from '../../../views/encoding'
 import { StageInfo } from '../../info/StageInfo'
 import { RaceMovedArt } from '../../info/lensArt'
 import { CLOSE_PTS, multiRows, multiSentence, type MultiRow } from '../../lenspanel/multi'
@@ -127,7 +127,7 @@ export default function MultiplesLens({ seats, statics, title, onShowSeat }: Len
           <g>
             {tiles.map(({ it, r, w, h, d }) => {
               // Full party colour whatever the margin: the line is the data, and muting says settled.
-              const colour = css(r?.seat.leader ? stepRgb(r.seat.leader, 2, pal) : pal.noResult)
+              const colour = css(r?.seat.wrongPair ? inDoubtRgb(pal) : r?.seat.leader ? stepRgb(r.seat.leader, 2, pal) : pal.noResult)
               const x = it.cx - w / 2
               const y = it.cy - h / 2
               return (

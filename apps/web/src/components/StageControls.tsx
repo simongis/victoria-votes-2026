@@ -5,7 +5,7 @@ import type { PartyBucket } from '@vic26/schema'
 import { usePhoneBits, setPhoneBit } from '../state/phoneBits'
 import { useMotion } from '../state/motion'
 import { CHANGE_KEY, type ChangeCounts } from '../derive/changeWords'
-import { COLOURS, lvcRgb, EMPTY_ALPHA, EMPTY_STRIPE, HATCH_BASE, HATCH_BASE_ALPHA, HATCH_STRIPE, SWING_MIN_PCT, TRUST_NA, TRUST_NA_ALPHA, TRUST_PALETTE } from '../derive/colour'
+import { COLOURS, lvcRgb, EMPTY_ALPHA, IN_DOUBT_ALPHA, EMPTY_STRIPE, HATCH_BASE, HATCH_BASE_ALPHA, HATCH_STRIPE, SWING_MIN_PCT, TRUST_NA, TRUST_NA_ALPHA, TRUST_PALETTE } from '../derive/colour'
 import { PARTY_NAMES } from '../parties'
 import { signedNet, type PartyNet } from '../derive/gains'
 import { netChip, netSentence } from '../derive/netChange'
@@ -353,6 +353,8 @@ interface ColourProps {
   earlyOnly?: boolean
   /** VE-221 (B8): the Hex is printing "% counted" figures, so the key says what the number is. */
   hexNumbers?: boolean
+  /** ADR 0042 (VE-351): some seat is in doubt with no party (the VEC counts a pair that leaves out its first-preference leader), so the key names its plain grey fill. */
+  inDoubt?: boolean
   /** "About 1.2 million votes to come": shown with How sure (VE-92). */
   stillLine?: string
   /** Chips that do not apply right now (VE-104): Swing until enough seats are far enough counted. (How sure is no longer a chip, VE-127.) */
@@ -374,7 +376,12 @@ interface ColourProps {
  * The colour chips at the stage's bottom left (ADR 0018): how the seats are filled, on either shape. Same radio-group
  * pattern as the shape control. The one "i" (ReadingKey) carries the active colour's text first (VE-141).
  */
-export function ColourChips({ colour, onColour, declared, noFaint, tooEarly, noFigures, earlyOnly, hexNumbers, stillLine, off, gains, places, tally, pick }: ColourProps) {
+export function ColourChips({ colour, onColour, declared, noFaint, tooEarly, noFigures: noLeader, earlyOnly: earlyNoLeader, hexNumbers, inDoubt: inDoubtProp, stillLine, off, gains, places, tally, pick }: ColourProps) {
+  // ADR 0042 (VE-351): App's flags count seats with no leader, which now includes wrong-pair seats (in doubt, not "no figures").
+  // The tally tells the two apart, so the key names each only when it is true.
+  const inDoubt = inDoubtProp ?? (tally?.wrongPair ?? 0) > 0
+  const noFigures = tally?.noFigures !== undefined ? tally.noFigures > 0 : noLeader
+  const earlyOnly = earlyNoLeader && noFigures
   // VE-144a: on a phone the chips live in the View sheet. While it is open the row (and the reason a chip is off) is drawn
   // into its slot; the same component and handlers, so choosing, the arrow keys and Polling places work as on the stage.
   const { colourSlot, moreWays } = usePhoneBits()
@@ -442,6 +449,13 @@ export function ColourChips({ colour, onColour, declared, noFaint, tooEarly, noF
       {!keyEmpty && (
       <p className="colour-key" data-testid="colour-key">
         {placesOn ? <PlacesKey parties={places?.parties} final={noFaint ?? declared === true} /> : colour === 'leader' ? <LeaderKey noFigures={noFigures} earlyOnly={earlyOnly} tally={tally} pick={pick} /> : colour === 'trust' ? <SwingKey tooEarly={tooEarly} /> : colour === 'lvc' ? <LvcKey /> : colour === 'gains' ? <GainsKey nets={gains?.nets ?? []} party={gains?.party ?? null} onParty={gains?.onParty ?? (() => {})} counts={gains?.counts} /> : COLOUR_KEY_CERTAINTY}
+        {/* ADR 0042 (VE-351): a plain pale grey, no stripes; said under every colour, since every colour draws these seats the same. */}
+        {!placesOn && inDoubt && (
+          <span className="lkey__item" data-testid="key-in-doubt" title="Too early to say: the VEC is counting a different pair of candidates.">
+            <i className="lkey__sw lkey__sw--empty" style={{ backgroundColor: `color-mix(in srgb, var(--map-no-result) ${IN_DOUBT_ALPHA * 100}%, var(--map-paper))` }} aria-hidden />
+            In doubt
+          </span>
+        )}
         {/* VE-221 (B8): the hexes print a bare figure, so the key says what it is wherever one shows. */}
         {!placesOn && hexNumbers && <span className="lkey__item lkey__hexnum" data-testid="key-hex-number">Number: % counted</span>}
       </p>

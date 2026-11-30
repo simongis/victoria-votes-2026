@@ -38,7 +38,7 @@ export function changeWords(s: Seat): ChangeWords {
   const holder = s.base ?? null
   const to = leader ? PARTY_CODES[leader] : ''
   const from = holder ? PARTY_CODES[holder] : '?'
-  const line = state === 'changed' ? `${to} gain from ${from}` : state === 'ahead' ? `${to} ahead of 2022 holder ${from}, not settled` : state === 'holding' ? `${to} holding (2022)` : 'No figures yet'
+  const line = state === 'changed' ? `${to} gain from ${from}` : state === 'ahead' ? `${to} ahead of 2022 holder ${from}, not settled` : state === 'holding' ? `${to} holding (2022)` : s.wrongPair ? 'In doubt, no party ahead' : 'No figures yet'
   return { state, line, leader, holder }
 }
 

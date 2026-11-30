@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DistrictStatic, PartyBucket } from '@vic26/schema'
 import { LIKELY_FROM_PCT } from '../views/encoding'
-import { filterRows, gainShown, latestFirst, listRow, marginPts, railCounts, resultWords, sortRows, swingOf, type ListRow } from './list'
+import { filterRows, gainShown, latestFirst, listRow, marginPts, matchesRailFilter, railCounts, resultWords, sortRows, swingOf, type ListRow } from './list'
 import type { Seat } from './seats'
 
 const seat = (id: number, name: string, leader: PartyBucket | null, state: Seat['state'], pctA: number | null, pct: number | null = 50, b: PartyBucket | null = 'LIB'): Seat =>
@@ -39,6 +39,11 @@ describe('listRow status', () => {
     expect(s(seat(1, 'A', 'ALP', 'leading', 52))).toBe('Within 10 points')
     expect(s(seat(1, 'A', 'ALP', 'leading', 70))).toBe('Leading')
     expect(s(seat(1, 'A', null, 'none', null))).toBe('Too early')
+  })
+  it('names a wrong-pair seat in doubt (ADR 0042), and it matches the In doubt rail filter', () => {
+    const w = { ...seat(1, 'A', null, 'none', 52), wrongPair: true, inDoubt: true } as Seat
+    expect(s(w)).toBe('In doubt')
+    expect(matchesRailFilter(listRow(w, undefined), 'doubt')).toBe(true)
   })
 })
 

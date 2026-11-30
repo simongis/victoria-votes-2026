@@ -77,6 +77,13 @@ export interface Seat {
   changing: boolean
   /** VE-293: the VEC's two-candidate pair looks wrong (pairInDoubt), so nothing built on it (projection, change of holder) is shown. */
   pairDoubt?: boolean
+  /**
+   * ADR 0042 (VE-351): the VEC's counted pair leaves out the first-preference leader, so the seat has no party leader (`leader`
+   * is null) and is in doubt for the map, tally and lanes. Optional so older fixtures stay valid.
+   */
+  wrongPair?: boolean
+  /** The first-preference leader of a wrongPair seat, kept only for the panel and hover card words ("leads on first preferences"). */
+  fpLeader?: PartyBucket | null
   base: PartyBucket | null
   baseNote: string
   /** First preferences by party bucket, largest first; parties with no votes left out. */
@@ -126,6 +133,13 @@ function fpShares(r: DistrictHistoryRow): FpShare[] {
 }
 
 /**
+ * ADR 0042 decision 4: the VEC withholds the two-candidate count because it says its own pair is wrong (Ivanhoe, Williamstown on
+ * 30 Nov). With a first-preference leader to name, that is in doubt like a pair that leaves the leader out. A count that is simply
+ * not in yet is not withheld, and keeps the first-preference rule.
+ */
+export const pairWithheld = (r: DistrictHistoryRow): boolean => r.tcp_withheld === true && r.lead_party !== null
+
+/**
  * ADR 0041 (VE-322): the VEC's counted pair leaves out the first-preference leader. On the night the VEC counts an
  * indicative pair it chose before the count, and when the first-preference leader is not in it, the pair's lead only says
  * which of the wrong two is ahead, not who leads the seat.
@@ -144,6 +158,9 @@ export function pairExcludesFpLeader(r: DistrictHistoryRow): boolean {
  */
 function leaderOf(r: DistrictHistoryRow): PartyBucket | null {
   if (r.status === 'declared' && r.elected_party) return r.elected_party
+  // ADR 0042 (VE-351): an undeclared seat whose counted pair leaves out the first-preference leader has no party leader at all:
+  // a first-preference lead in a seat decided on preferences is not a lead in the seat.
+  if (r.status !== 'declared' && (pairExcludesFpLeader(r) || pairWithheld(r))) return null
   const withheld = r.tcp_withheld === true
   return !withheld && r.tcp_party_a !== null && !pairExcludesFpLeader(r) ? r.tcp_party_a : r.lead_party
 }
@@ -191,7 +208,7 @@ export function seatFromHistory(
   // VE-285: a seat whose two-candidate pair looks wrong (VE-224's test) is never certain: the margin is measured between the wrong two.
   const fp = fpShares(r)
   // ADR 0041: the counted pair leaves out the first-preference leader, so nothing measured on the pair settles the seat.
-  const outsideLeader = !declared && pairExcludesFpLeader(r)
+  const outsideLeader = !declared && (pairExcludesFpLeader(r) || pairWithheld(r))
   const pairDoubt = outsideLeader || pairInDoubt({ pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)
   let firm = false
   if (tcp && counted && enrolment && !outsideLeader) {
@@ -232,6 +249,7 @@ export function seatFromHistory(
     noPrefs,
     changing: leader !== null && blank.base !== null && leader !== blank.base,
     pairDoubt: outsideLeader || (!declared && isPairDoubt({ state, pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)), // a declared seat is the VEC's settled result
+    ...(outsideLeader ? { wrongPair: true, fpLeader: r.lead_party } : {}),
     fp,
   }
 }
@@ -255,14 +273,22 @@ export function seatsFromRows(
 export interface Tally {
   firm: Record<PartyBucket, number>
   leading: Record<PartyBucket, number>
+  /** ADR 0042 (VE-351): seats in doubt with no party (wrong pair). In no party's count; the map key names their fill. Optional for older fixtures. */
+  wrongPair?: number
+  /** Seats with no leader and not wrong-pair: no figures yet. Lets the map key name "No figures yet" only when it is true. */
+  noFigures?: number
 }
 
 const zero = (): Record<PartyBucket, number> => ({ ALP: 0, LIB: 0, NAT: 0, GRN: 0, ONP: 0, IND: 0, OTH: 0 })
 
 export function tallyOf(seats: Map<number, Seat>): Tally {
-  const t: Tally = { firm: zero(), leading: zero() }
+  const t: Tally = { firm: zero(), leading: zero(), wrongPair: 0, noFigures: 0 }
   for (const s of seats.values()) {
-    if (!s.leader) continue
+    if (!s.leader) {
+      if (s.wrongPair) t.wrongPair! += 1
+      else t.noFigures! += 1
+      continue
+    }
     if (s.state === 'firm' || s.state === 'won') t.firm[s.leader] += 1
     else t.leading[s.leader] += 1
   }

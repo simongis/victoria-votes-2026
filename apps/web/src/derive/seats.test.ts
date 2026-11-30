@@ -90,13 +90,29 @@ describe('seatFromHistory', () => {
     expect(seatFromHistory({ ...wrongPair, status: 'declared' }, st()).state).toBe('won')
   })
 
-  it('falls back to the first-preference leader when the 2CP count is withheld, and is never firm', () => {
+  it('a withheld 2CP count (the VEC says its pair is wrong) is in doubt with no party, ADR 0042 decision 4', () => {
     const s = seatFromHistory(row({ tcp_withheld: true, tcp_pct_a: null, tcp_party_a: null, tcp_party_b: null, lead_party: 'GRN' }), st())
-    expect(s.leader).toBe('GRN')
-    expect(s.state).toBe('leading')
+    expect(s.leader).toBeNull()
+    expect(s.wrongPair).toBe(true)
+    expect(s.fpLeader).toBe('GRN')
+    expect(s.state).toBe('none')
+    expect(s.changing).toBe(false)
     expect(s.tcpWithheld).toBe(true)
     expect(s.tcp).toBeNull()
     expect(s.inDoubt).toBe(true)
+  })
+
+  it('a 2CP count that is simply not in yet keeps the first-preference rule', () => {
+    const s = seatFromHistory(row({ tcp_withheld: false, tcp_pct_a: null, tcp_party_a: null, tcp_party_b: null, lead_party: 'GRN' }), st())
+    expect(s.leader).toBe('GRN')
+    expect(s.state).toBe('leading')
+    expect(s.wrongPair).toBeFalsy()
+  })
+
+  it('a withheld count with nothing counted yet has no leader and is not "in doubt"', () => {
+    const s = seatFromHistory(row({ tcp_withheld: true, tcp_pct_a: null, tcp_party_a: null, tcp_party_b: null, lead_party: null, fp_total: 0 }), st())
+    expect(s.leader).toBeNull()
+    expect(s.wrongPair).toBeFalsy()
   })
 
   it('is won only when VEC has declared the seat', () => {
@@ -304,8 +320,8 @@ describe('a withheld two-candidate count (finding 3)', () => {
 
   it('is always the faint step: never Likely or certain, however much is counted', () => {
     const s = seatFromHistory(withheld, st())
-    expect(s.leader).toBe('GRN')
-    expect(s.state).toBe('leading')
+    expect(s.leader).toBeNull() // ADR 0042 decision 4: in doubt, no party
+    expect(s.wrongPair).toBe(true)
     expect(s.likely).toBe(false)
     expect(s.marginVotes).toBeNull()
   })
@@ -481,29 +497,33 @@ describe('the VEC counted pair leaves out the first-preference leader (VE-322)',
     status: 'counting',
   })
 
-  it('Cranbourne counts for the first-preference leader, not the leader of the counted pair', () => {
+  it('Cranbourne has no party leader (ADR 0042): in doubt, the first-preference leader kept for the words only', () => {
     const s = seatFromHistory(cranbourne, st({ base_winner_party: 'ALP' }))
-    expect(s.leader).toBe('LIB')
-    expect(s.state).toBe('leading')
+    expect(s.leader).toBeNull()
+    expect(s.wrongPair).toBe(true)
+    expect(s.fpLeader).toBe('LIB')
+    expect(s.state).toBe('none')
     expect(s.likely).toBe(false)
     expect(s.pairDoubt).toBe(true)
-    expect(s.changing).toBe(true)
+    expect(s.changing).toBe(false)
+    expect(s.inDoubt).toBe(true)
     // The VEC's pair is still shown as what it is counting.
     expect(s.tcp).toEqual({ a: 'ALP', b: 'ONP', pctA: 50.77 })
   })
 
-  it('Melton is One Nation, never Likely on the Liberal v Labor share', () => {
+  it('Melton has no party leader, never Likely on the Liberal v Labor share', () => {
     const s = seatFromHistory(melton, st({ base_winner_party: 'ALP' }))
-    expect(s.leader).toBe('ONP')
-    expect(s.state).toBe('leading')
+    expect(s.leader).toBeNull()
+    expect(s.wrongPair).toBe(true)
+    expect(s.fpLeader).toBe('ONP')
     expect(s.likely).toBe(false)
     expect(s.pairDoubt).toBe(true)
   })
 
   it('is never certain, however big the counted pair margin, and is in the close count', () => {
     const s = seatFromHistory({ ...melton, pct_counted: 95, fp_total: 44_000, tcp_pct_a: 90 }, st())
-    expect(s.leader).toBe('ONP')
-    expect(s.state).toBe('leading')
+    expect(s.leader).toBeNull()
+    expect(s.state).toBe('none')
     expect(s.likely).toBe(false)
     // The margin between the wrong two says nothing about the seat.
     expect(s.marginVotes).toBeNull()
@@ -515,6 +535,7 @@ describe('the VEC counted pair leaves out the first-preference leader (VE-322)',
     const s = seatFromHistory({ ...melton, status: 'declared', elected_party: 'LIB' }, st())
     expect(s.leader).toBe('LIB')
     expect(s.state).toBe('won')
+    expect(s.wrongPair).toBeFalsy()
   })
 
   it('a seat whose pair includes the first-preference leader is unchanged', () => {
@@ -525,17 +546,27 @@ describe('the VEC counted pair leaves out the first-preference leader (VE-322)',
     expect(s.close).toBe(false)
   })
 
-  it('a withheld count still falls back to the first-preference leader', () => {
+  it('a withheld count is in doubt too (ADR 0042 decision 4)', () => {
     const s = seatFromHistory({ ...melton, tcp_withheld: true, tcp_party_a: null, tcp_party_b: null, tcp_pct_a: null }, st())
-    expect(s.leader).toBe('ONP')
+    expect(s.leader).toBeNull()
+    expect(s.fpLeader).toBe('ONP')
     expect(s.tcpWithheld).toBe(true)
+    expect(s.wrongPair).toBe(true)
   })
 
-  it('the tally counts such seats for their first-preference leaders', () => {
+  it('the tally counts such seats for no party, and the stats count them in doubt', () => {
     const seats = seatsFromRows([cranbourne, { ...melton, district_id: 2 }], [st(), st({ district_id: 2 })])
     const t = tallyOf(seats)
-    expect(t.leading.LIB).toBe(1)
-    expect(t.leading.ONP).toBe(1)
+    expect(t.leading.LIB + t.firm.LIB).toBe(0)
+    expect(t.leading.ONP + t.firm.ONP).toBe(0)
     expect(t.leading.ALP).toBe(0)
+    expect(statsOf(seats)).toMatchObject({ inDoubt: 2, close: 2, changing: 0, reporting: 0 })
+    expect(headlineOf(t)).toBe('Waiting for the first figures')
+  })
+
+  it('a seat that has since won through the pair is declared, not in doubt', () => {
+    const s = seatFromHistory({ ...melton, status: 'declared', elected_party: 'ONP' }, st())
+    expect(s.leader).toBe('ONP')
+    expect(s.wrongPair).toBeFalsy()
   })
 })

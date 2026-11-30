@@ -13,8 +13,8 @@ export const CLOSE_PTS = 10
 /** Leader's 2CP lead over the field in points; null when no 2CP figure is in. */
 export const marginPts = (s: Seat): number | null => (s.tcp ? Math.abs(2 * s.tcp.pctA - 100) : null)
 
-export type ListStatus = 'Declared' | 'Certain' | 'Within 10 points' | 'Leading' | 'Too early'
-const STATUS_ORDER: ListStatus[] = ['Declared', 'Certain', 'Within 10 points', 'Leading', 'Too early']
+export type ListStatus = 'Declared' | 'Certain' | 'Within 10 points' | 'In doubt' | 'Leading' | 'Too early'
+const STATUS_ORDER: ListStatus[] = ['Declared', 'Certain', 'Within 10 points', 'In doubt', 'Leading', 'Too early']
 
 export interface ListRow {
   id: number
@@ -48,7 +48,8 @@ export function swingOf(s: Seat, st: DistrictStatic | undefined): ListRow['swing
 
 function statusOf(s: Seat, margin: number | null): ListStatus {
   if (s.state === 'won') return 'Declared'
-  if (!s.leader) return 'Too early'
+  // ADR 0042 (VE-351): a wrong-pair seat is counted but has no leader.
+  if (!s.leader) return s.wrongPair ? 'In doubt' : 'Too early'
   if (s.state === 'firm') return 'Certain'
   return margin !== null && margin < CLOSE_PTS ? 'Within 10 points' : 'Leading'
 }

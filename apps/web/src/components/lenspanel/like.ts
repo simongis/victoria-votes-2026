@@ -130,7 +130,8 @@ export function nearestIds(id: number, z: ReadonlyMap<number, Profile>, n = NEAR
 }
 
 /** Tonight's leader where there is one, else the holder from the last election (2022). */
-export const holderOf = (s: Seat): PartyBucket | null => s.leader ?? s.base
+// ADR 0042 (VE-351): a wrong-pair seat has no leader and no holder to compare, so it is never "the same leader" as another.
+export const holderOf = (s: Seat): PartyBucket | null => (s.wrongPair ? null : (s.leader ?? s.base))
 export const sameLeader = (a: Seat, b: Seat): boolean => {
   const x = holderOf(a)
   return x !== null && x === holderOf(b)
@@ -174,6 +175,7 @@ export function likeSummary(rows: readonly LikeRow[], picked: number | null): st
 /** One plain line for a card: tonight's two-candidate split, else the leader, else who held the seat at the last election. */
 export function voteLine(s: Seat): string {
   if (s.tcp && s.tcp.b) return `${PARTY_NAMES[s.tcp.a]} ${Math.round(s.tcp.pctA)}% v ${PARTY_NAMES[s.tcp.b]} ${Math.round(100 - s.tcp.pctA)}%`
+  if (s.wrongPair) return 'In doubt'
   if (s.leader) return `${PARTY_NAMES[s.leader]} leading`
   if (s.base) return `Held by ${PARTY_NAMES[s.base]} in ${s.baseNote || '2022'}`
   return 'No result yet'

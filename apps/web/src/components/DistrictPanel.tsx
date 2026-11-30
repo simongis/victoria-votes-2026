@@ -13,7 +13,7 @@ import { PARTY_NAMES } from '../parties'
 import { css, usePalette } from '../theme/theme'
 import { getMotion } from '../state/motion'
 import { leaderCss, partyCss } from '../views/encoding'
-import { pairDoubtLine, pairDoubtNote, pairLeadWords, type PairDoubt } from '../derive/pairNote'
+import { pairDoubtLine, pairDoubtNote, seatLeadWords, type PairDoubt } from '../derive/pairNote'
 import { midlineInk } from '../derive/midline'
 import { InfoButton } from './InfoButton'
 import { fpChangeItems } from './swing/fpChange'
@@ -354,13 +354,15 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
     : s.fp.map((f) => ({ key: f.party, party: f.party, ...bucketRowNames(f.party), pct: f.pct, votes: f.votes, pair: false }))
   const fpTop = Math.max(1, ...fpRows.map((r) => r.pct ?? 0))
   // VE-254 (F3): with party bars only, say why the leader (one candidate) can sit below a group's total.
-  const fpNote = fpCands.length ? null : bucketLeadNote(s.leader, fpRows)
+  const fpNote = fpCands.length ? null : bucketLeadNote(s.leader ?? s.fpLeader ?? null, fpRows)
   // VE-325: the card's chip, so the hover card and the panel always say the same.
-  const chip = s.leader ? seatChip(s) : null
+  // ADR 0042 (VE-351): a wrong-pair seat has no party leader but keeps the chip (In doubt) and its words; the first-preference leader is only named in them.
+  const shownLeader = s.leader ?? (s.wrongPair ? (s.fpLeader ?? null) : null)
+  const chip = s.leader || s.wrongPair ? seatChip(s) : null
   const hasNight = !!night && night.series.some((v) => v !== null)
   // VE-324: the night line names the VEC's counted pair when the leader is outside it (ADR 0041).
   const doubt = pairDoubtNote(s)
-  const leadWords = pairLeadWords(doubt)
+  const leadWords = seatLeadWords(s)
   return (
     <aside ref={root} className="panel" aria-label={`${s.name} district`} data-testid="district-panel" data-motion={motion} data-state={closing ? 'closing' : 'open'} data-handoff={handoff || undefined}>
       <button type="button" className="panel__grip" data-testid="panel-grip" aria-expanded={sheet.detent !== 'peek'} aria-label={sheetGrows(sheet) ? 'Show more' : 'Show less'} onClick={sheet.step} {...sheet.zone} />
@@ -388,10 +390,10 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
                 {chip.text}
               </span>
               {/* In doubt says how sure, not who: the leader stays in view beside it. */}
-              {!chip.party && s.leader && (
+              {!chip.party && shownLeader && (
                 <span className="panel__ahead" data-testid="panel-ahead">
                   {/* VE-348 (ADR 0041): outside the VEC's pair the leader leads the first preferences, not the pair's bar. */}
-                  <Code p={s.leader} /> {leadWords ?? 'ahead'}
+                  <Code p={shownLeader} /> {leadWords ?? 'ahead'}
                 </span>
               )}
             </>

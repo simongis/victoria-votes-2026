@@ -17,8 +17,20 @@ export function tintRgb(p: PartyBucket, pal: Palette): Rgb {
   return [mix(r, br), mix(g, bg), mix(b, bb)]
 }
 
-/** Firm or won: full party colour. Leading: tint. No figures: the no-result colour. */
+/**
+ * ADR 0042 (VE-351): a seat whose VEC pair leaves out the first-preference leader is "in doubt" with no party. Its fill is the
+ * no-result grey at this strength over the paper: paler than a plain grey seat (Changing hands uses that for "no change"), and
+ * with no stripes, which belong to "no figures yet".
+ */
+export const IN_DOUBT_ALPHA = 0.55
+export function inDoubtRgb(pal: Palette): Rgb {
+  const mix = (c: number, base: number) => Math.round(base + (c - base) * IN_DOUBT_ALPHA)
+  return [mix(pal.noResult[0], pal.paper[0]), mix(pal.noResult[1], pal.paper[1]), mix(pal.noResult[2], pal.paper[2])]
+}
+
+/** Firm or won: full party colour. Leading: tint. No figures: the no-result colour. A wrong-pair seat: the in-doubt grey. */
 export function seatRgb(s: Seat | undefined, pal: Palette): Rgb {
+  if (s?.wrongPair) return inDoubtRgb(pal)
   if (!s || !s.leader) return pal.noResult
   return s.state === 'leading' ? tintRgb(s.leader, pal) : pal.party[s.leader]
 }
@@ -78,12 +90,14 @@ export function stepRgb(p: PartyBucket, step: LeadStep, pal: Palette): Rgb {
 
 /** The Leader colour (VE-127, replacing FB-129's solid): faint, mid or solid party colour; no figures is the no-result colour. */
 export function leaderRgb(s: Seat | undefined, pal: Palette): Rgb {
+  if (s?.wrongPair) return inDoubtRgb(pal)
   const step = leadStep(s)
   return step === null ? pal.noResult : stepRgb(s!.leader!, step, pal)
 }
 export const leaderCss = (s: Seat | undefined, pal: Palette): string => css(leaderRgb(s, pal))
 
 export function seatLabel(s: Seat): string {
+  if (s.wrongPair) return `${s.name}: in doubt, the VEC is counting a different pair`
   if (!s.leader) return `${s.name}: no figures yet`
   const what = s.state === 'won' ? 'won' : s.state === 'firm' ? 'certain lead' : 'leading'
   return `${s.name}: ${PARTY_NAMES[s.leader]} ${what}`

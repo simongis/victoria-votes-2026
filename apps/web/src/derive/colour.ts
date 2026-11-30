@@ -4,7 +4,7 @@
  * the app and the prototypes agree. Everything here is pure: a seat in, a colour and a blur band out.
  */
 import type { DistrictStatic, PartyBucket } from '@vic26/schema'
-import { leaderRgb, leadStep, seatRgb, stepRgb, type Rgb } from '../views/encoding'
+import { IN_DOUBT_ALPHA, inDoubtRgb, leaderRgb, leadStep, seatRgb, stepRgb, type Rgb } from '../views/encoding'
 import type { Palette } from '../theme/theme'
 import { GAINS_KEEP } from './gains'
 import { changeState } from './changeWords'
@@ -199,7 +199,7 @@ export function lvcRead(s: Seat): LvcRead {
   const t = s.tcp
   if (!t) return { kind: 'none' }
   if (!t.b || !isLaborVCoalition(t)) return { kind: 'other' }
-  if (pairInDoubt(s)) return { kind: 'doubt' }
+  if (s.wrongPair || pairInDoubt(s)) return { kind: 'doubt' }
   const winnerSide = s.state === 'won' && s.leader && (t.a === s.leader || t.b === s.leader) ? s.leader === 'ALP' : null
   const laborAhead = winnerSide ?? (t.pctA === 50 ? s.leader === 'ALP' || t.a === 'ALP' : (t.a === 'ALP') === t.pctA > 50)
   return { kind: 'lvc', laborAhead, margin: marginOfTcp(t.pctA) ?? 0, coalition: t.a === 'ALP' ? t.b : t.a }
@@ -302,6 +302,12 @@ export interface SeatPaint {
   dash?: PartyBucket
 }
 
+/**
+ * ADR 0042 (VE-351): the fill of a seat whose VEC pair leaves out the first-preference leader. The no-result grey at this
+ * strength over the paper: paler than the plain grey Changing hands uses for "no change", and without the "no figures" stripes.
+ */
+export { IN_DOUBT_ALPHA, inDoubtRgb }
+
 /** Changing hands (VE-326): a party's colour kept at GAINS_KEEP over the paper, the pale fill of a seat another party leads but has not settled. */
 export function gainsTintRgb(p: PartyBucket, pal: Palette): Rgb {
   return [0, 1, 2].map((i) => Math.round(pal.paper[i]! + (pal.party[p][i]! - pal.paper[i]!) * GAINS_KEEP)) as Rgb
@@ -353,8 +359,11 @@ export function seatPaint(s: Seat | undefined, st: DistrictStatic | undefined, c
     rgb = strengthRgb(s, pal)
     if (colour === 'certainty' && s?.leader) band = certaintyBand(s.pct)
   }
+  // ADR 0042 (VE-351): a wrong-pair seat is in doubt under every colour, never a party's, and never "no figures yet" (no stripes).
+  const wrong = s?.wrongPair === true
+  if (wrong) rgb = inDoubtRgb(pal)
   // VE-254 (F2): paler than the flat no-result grey, and striped by the views.
-  const empty = colour === 'lvc' ? !s?.tcp : !s?.leader && (colour === 'leader' || colour === 'gains')
+  const empty = !wrong && (colour === 'lvc' ? !s?.tcp : !s?.leader && (colour === 'leader' || colour === 'gains'))
   if (empty) rgb = fade(pal.noResult, EMPTY_ALPHA, pal.paper)
   return { rgb: inFocus ? rgb : fadeGreyRgb(rgb, pal), band, lit: picking && inFocus, hatch: hatch && inFocus, ...(empty && inFocus ? { empty: true as const } : {}), ...(gain && inFocus ? { gain: true as const } : {}), ...(dash && inFocus ? { dash } : {}) }
 }

@@ -43,6 +43,13 @@ describe.skipIf(DIRS.length === 0)('VE-290: panel, trend and tooltip agree on th
           const ot: PartyBucket | null = s.tcp ? (s.tcp.a === hd ? s.tcp.b : s.tcp.a) : null
           if ((ever >= 0 ? hd : ot) !== s.leader) oldDisagree++
         }
+        // ADR 0042 (VE-351): a wrong-pair seat has no party ahead; every surface says in doubt instead of naming a side.
+        if (s.wrongPair) {
+          if (r.lead === null) continue
+          if (!seatFacts(r, false).leadLine.startsWith('In doubt') || !multiSentence(r).includes('in doubt')) bad.push(`${r.name}@${t}: wrong-pair seat not said in doubt`)
+          notes++
+          continue
+        }
         const last = r.line.length > 0 ? r.line[r.line.length - 1]! : null
         if (last === null) {
           // Pairing withheld or not yet in at this tick: every surface falls back to the seat's own leader, with no pair named.

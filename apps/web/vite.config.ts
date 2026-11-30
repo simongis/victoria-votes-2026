@@ -124,7 +124,7 @@ function goLiveGuards(): Plugin {
   }
 }
 
-const RELEASE_TAG = 'r2k'
+const RELEASE_TAG = 'r2l'
 
 export default defineConfig({
   base,

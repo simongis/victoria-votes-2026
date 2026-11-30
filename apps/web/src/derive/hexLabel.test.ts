@@ -56,3 +56,10 @@ describe('hexLabel, pair in doubt (VE-293)', () => {
     expect(hexLabel({ ...doubt, state: 'won' }, 'leader', st).lead).toBe('Labor won')
   })
 })
+
+describe('hexLabel wrong-pair seat (ADR 0042, VE-351)', () => {
+  it('says in doubt and what the VEC is counting, not no figures', () => {
+    const wrong = seat({ leader: null, state: 'none', wrongPair: true, fpLeader: 'ONP', tcp: { a: 'LIB', b: 'ALP', pctA: 60 } })
+    expect(hexLabel(wrong, 'leader', st)).toEqual({ name: 'Richmond', leader: null, lead: 'In doubt: the VEC is counting a different pair', extra: 'VEC counting Liberal v Labor' })
+  })
+})

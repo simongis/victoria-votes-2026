@@ -49,3 +49,9 @@ export const pairDoubtLine = (n: PairDoubt): string => `VEC is counting ${PARTY_
  * pair). Null for every other seat, which keeps its old "ahead". Spelled out, never "prefs", so phones read the same.
  */
 export const pairLeadWords = (n: PairDoubt | null): string | null => (n?.leads ? 'leads on first preferences' : null)
+
+/**
+ * The head words for any in-doubt seat that names its first-preference leader: a wrong pair where the leader is outside it (VE-348),
+ * or a withheld two-candidate count (ADR 0042 decision 4), which has no pair to compare with.
+ */
+export const seatLeadWords = (s: Seat): string | null => pairLeadWords(pairDoubtNote(s)) ?? (s.wrongPair && s.tcpWithheld ? 'leads on first preferences' : null)

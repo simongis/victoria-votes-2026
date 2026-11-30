@@ -18,6 +18,11 @@ export interface HexLabelText {
  * visual one, and what it adds depends on the colour story on show.
  */
 export function hexLabel(s: Seat, colour: Colour, st: DistrictStatic | undefined): HexLabelText {
+  // ADR 0042 (VE-351): no party leads a wrong-pair seat. Say so, and what the VEC is counting.
+  if (!s.leader && s.wrongPair) {
+    const t = s.tcp
+    return { name: s.name, leader: null, lead: 'In doubt: the VEC is counting a different pair', extra: t?.b ? `VEC counting ${PARTY_NAMES[t.a]} v ${PARTY_NAMES[t.b]}` : null }
+  }
   if (!s.leader) return { name: s.name, leader: null, lead: 'No figures yet', extra: colour === 'certainty' ? 'Nothing counted yet' : null }
   // VE-293: a lead between a pair that may be the wrong two is the VEC's count, not the seat's result.
   const doubt = s.state === 'leading' && isPairDoubt(s)

@@ -286,7 +286,7 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
     if (!ov || !tv) return
     paintLeaders(ov, picked, (id) => {
       const s = seats.get(id)
-      return s?.leader ? css(leaderRgb(s, pal)) : null
+      return s?.leader || s?.wrongPair ? css(leaderRgb(s, pal)) : null
     }, (id) => { const s = seats.get(id); return !!s && gainShown(s) })
   }, [tv, picked, near, seats, pal])
 
@@ -359,7 +359,7 @@ export default function SimilarLens({ seats, statics, mode, title, onMode, onSho
     const s = seats.get(id)
     const status = s ? likePlaceRow(s) : { party: null, line: 'Not counted yet', held: null }
     const away = awayLine(kmTo(id))
-    return { id, rank: i + 1, name: nameOf(id), away, status, change: s ? changeWords(s) : null, rgb: s?.leader ? css(leaderRgb(s, pal)) : null }
+    return { id, rank: i + 1, name: nameOf(id), away, status, change: s ? changeWords(s) : null, rgb: s?.leader || s?.wrongPair ? css(leaderRgb(s, pal)) : null }
   })
   const seatIds = useMemo(() => new Set(seats.keys()), [seats])
   const traitTable = useTraitTable(seatIds)

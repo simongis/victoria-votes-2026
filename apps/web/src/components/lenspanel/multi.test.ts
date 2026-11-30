@@ -217,3 +217,13 @@ describe('VE-290: a declared seat names its declared winner, whatever the line s
     expect(multiSentence(r)).not.toMatch(/ 0 points/)
   })
 })
+
+describe('a wrong-pair seat (ADR 0042, VE-351)', () => {
+  const wrong = seat(1, 'Eureka', { leader: null, state: 'none', wrongPair: true, tcp: { a: 'LIB', b: 'ALP', pctA: 60 } })
+  it('draws its tile (open) and never names a party ahead', () => {
+    expect(tileState(wrong, 20)).toBe('open')
+    const row = { id: 1, name: 'Eureka', seat: wrong, lead: 20, state: 'open', line: [20], swings: 0 } as MultiRow
+    expect(multiSentence(row)).toBe('Eureka: in doubt, the VEC is counting Liberal v Labor.')
+    expect(seatFacts(row, false).leadLine).toMatch(/^In doubt: the VEC's pair is \d+ points apart$/)
+  })
+})
