@@ -13,7 +13,7 @@ import { PARTY_NAMES } from '../parties'
 import { css, usePalette } from '../theme/theme'
 import { getMotion } from '../state/motion'
 import { leaderCss, partyCss } from '../views/encoding'
-import { pairDoubtNote, type PairDoubt } from '../derive/pairNote'
+import { pairDoubtLine, pairDoubtNote, pairLeadWords, type PairDoubt } from '../derive/pairNote'
 import { midlineInk } from '../derive/midline'
 import { InfoButton } from './InfoButton'
 import { fpChangeItems } from './swing/fpChange'
@@ -137,7 +137,7 @@ function Side({ name, party, pct, votes, end }: { name: string | null; party: Pa
  * The ABC-style seat card head: both candidates either end of one bar with the 50% tick. VE-325: no "After preferences"
  * heading (the bar implies it) and party codes in colour; how many votes it rests on moved to More about the count.
  */
-function TwoCandidate({ seat: s, candidates }: { seat: Seat; candidates: CandidateAttributes[] | null }) {
+function TwoCandidate({ seat: s, candidates, early = false }: { seat: Seat; candidates: CandidateAttributes[] | null; early?: boolean }) {
   const pal = usePalette()
   const tcp = s.tcp!
   // The feed's two-candidate votes pick the pair; without them (replay, past ticks) the parties stand in for names.
@@ -148,7 +148,9 @@ function TwoCandidate({ seat: s, candidates }: { seat: Seat; candidates: Candida
   // VE-284: the 50% line sits on the leader's fill, so its ink follows that colour.
   const midInk = tcp.pctA >= 50 || !tcp.b ? midlineInk(pal.party[tcp.a]) : midlineInk(pal.party[tcp.b])
   return (
-    <div className="tc" data-testid="panel-tcp">
+    <div className={early ? 'tc tc--early' : 'tc'} data-testid="panel-tcp">
+      {/* VE-348: in a wrong-pair seat this bar is the VEC's early count, not the race; quieter and labelled as such. */}
+      {early && <p className="tc__label" data-testid="panel-tcp-label">VEC&apos;s early count</p>}
       <div className="tc__row">
         <Side name={ca ? personName(ca.candidate_name) : null} party={tcp.a} pct={tcp.pctA} votes={ca?.tcp_votes ?? null} />
         <Side name={cb ? personName(cb.candidate_name) : null} party={tcp.b} pct={pctB} votes={cb?.tcp_votes ?? null} end />
@@ -358,6 +360,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
   const hasNight = !!night && night.series.some((v) => v !== null)
   // VE-324: the night line names the VEC's counted pair when the leader is outside it (ADR 0041).
   const doubt = pairDoubtNote(s)
+  const leadWords = pairLeadWords(doubt)
   return (
     <aside ref={root} className="panel" aria-label={`${s.name} district`} data-testid="district-panel" data-motion={motion} data-state={closing ? 'closing' : 'open'} data-handoff={handoff || undefined}>
       <button type="button" className="panel__grip" data-testid="panel-grip" aria-expanded={sheet.detent !== 'peek'} aria-label={sheetGrows(sheet) ? 'Show more' : 'Show less'} onClick={sheet.step} {...sheet.zone} />
@@ -387,7 +390,8 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
               {/* In doubt says how sure, not who: the leader stays in view beside it. */}
               {!chip.party && s.leader && (
                 <span className="panel__ahead" data-testid="panel-ahead">
-                  <Code p={s.leader} /> ahead
+                  {/* VE-348 (ADR 0041): outside the VEC's pair the leader leads the first preferences, not the pair's bar. */}
+                  <Code p={s.leader} /> {leadWords ?? 'ahead'}
                 </span>
               )}
             </>
@@ -400,13 +404,15 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
             </span>
           )}
         </p>
+        {/* VE-348: said at rest, right under the head, so the bar below reads as the VEC's count and not as the race. */}
+        {leadWords && doubt && <p className="panel__pairline" data-testid="panel-pair-line">{pairDoubtLine(doubt)}</p>}
         {colour === 'gains' && s.leader && <ChangeLine change={changeWords(s)} />}
       </div>
       {note && <p className="panel__note" data-testid="panel-replay-note">{note}</p>}
       {s.tcpWithheld ? (
         <p className="panel__note" data-testid="panel-tcp">{WITHHELD_LINE}</p>
       ) : s.tcp ? (
-        <TwoCandidate seat={s} candidates={candidates} />
+        <TwoCandidate seat={s} candidates={candidates} early={leadWords !== null} />
       ) : s.leader ? (
         <p className="panel__note" data-testid="panel-tcp">Two-candidate count not in yet</p>
       ) : null}

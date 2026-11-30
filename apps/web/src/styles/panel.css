@@ -50,6 +50,12 @@
 .panel__counted { margin-left: auto; font-size: var(--text-sm); color: var(--color-text-subtle); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .panel__counted b { color: var(--color-text); }
 .panel__muted { color: var(--color-text-subtle); font-size: var(--text-sm); }
+/* VE-348 (ADR 0041): a seat whose counted pair leaves out the first-preference leader. One plain line under the head, and the
+   two-candidate bar demoted to a labelled, smaller figure so it does not read as the race. */
+.panel__pairline { margin: 0; font-size: var(--text-xs); color: var(--color-text-subtle); }
+.tc--early .tc__label { margin: 0; font-size: var(--text-xs); font-weight: 600; color: var(--color-text-subtle); }
+.tc--early .tc__pct { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-subtle); }
+.tc--early .tc__bar { height: 8px; opacity: 0.85; }
 .pcode { font-weight: 700; letter-spacing: 0.02em; }
 .tc__party .pcode { font-size: var(--text-sm); }
 

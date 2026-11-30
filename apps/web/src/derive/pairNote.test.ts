@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PartyBucket } from '@vic26/schema'
-import { pairDoubtNote, pairDoubtText } from './pairNote'
+import { pairDoubtLine, pairDoubtNote, pairDoubtText, pairLeadWords } from './pairNote'
 import type { FpShare, Seat } from './seats'
 
 // VE-293: a seat whose VEC pair is in doubt (VE-224's test) says so in the panel and drops what rests on that pair.
@@ -46,5 +46,22 @@ describe('the gap test applies at any count (VE-293 follow-up)', () => {
   it('stays quiet at 20% within the gap, and with no count after preferences', () => {
     expect(pairDoubtNote(seat({ pct: 20, fp: fp({ ALP: 40, GRN: 22, LIB: 20, OTH: 18 }) }))).toBeNull()
     expect(pairDoubtNote(seat({ pct: 20, tcp: null }))).toBeNull()
+  })
+})
+
+describe('the panel head and one-line note for a wrong-pair seat (VE-348)', () => {
+  const leads = seat({ fp: fp({ GRN: 41, ALP: 30, LIB: 17.6, OTH: 11.4 }) })
+  it('one short line naming the VEC pair, with no first-preference figures', () => {
+    expect(pairDoubtLine(pairDoubtNote(leads)!)).toBe('VEC is counting Labor v Liberal; the final two may differ.')
+    expect(pairDoubtLine(pairDoubtNote(seat())!)).toBe('VEC is counting Labor v Liberal; the final two may differ.')
+  })
+  it('the head says "leads on first preferences" only when the outsider leads', () => {
+    expect(pairLeadWords(pairDoubtNote(leads))).toBe('leads on first preferences')
+    expect(pairLeadWords(pairDoubtNote(seat()))).toBeNull() // outsider second: the old "ahead" head stays
+  })
+  it('nothing for a normal, withheld or declared seat', () => {
+    expect(pairLeadWords(pairDoubtNote(seat({ fp: fp({ ALP: 45, LIB: 35, GRN: 12, OTH: 8 }) })))).toBeNull()
+    expect(pairLeadWords(pairDoubtNote({ ...leads, tcpWithheld: true } as Seat))).toBeNull()
+    expect(pairLeadWords(pairDoubtNote({ ...leads, state: 'won' } as Seat))).toBeNull()
   })
 })

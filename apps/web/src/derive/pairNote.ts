@@ -40,3 +40,12 @@ export const pairDoubtTail = (n: PairDoubt): string =>
 
 export const pairDoubtText = (n: PairDoubt): string =>
   `VEC counting ${PARTY_NAMES[n.a]} v ${PARTY_NAMES[n.b]}. ${PARTY_NAMES[n.outsider]}${pairDoubtTail(n)}`
+
+/** VE-348: the one line under the panel head at rest. Shorter than pairDoubtText: the first-preference figures are in the list below. */
+export const pairDoubtLine = (n: PairDoubt): string => `VEC is counting ${PARTY_NAMES[n.a]} v ${PARTY_NAMES[n.b]}; the final two may differ.`
+
+/**
+ * VE-348: what the head says beside the leader in an ADR 0041 seat (the leader is the first-preference leader, outside the VEC's
+ * pair). Null for every other seat, which keeps its old "ahead". Spelled out, never "prefs", so phones read the same.
+ */
+export const pairLeadWords = (n: PairDoubt | null): string | null => (n?.leads ? 'leads on first preferences' : null)

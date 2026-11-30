@@ -2,6 +2,7 @@ import type { DistrictStatic, PartyBucket } from '@vic26/schema'
 import type { Colour } from '../state/view'
 import { lvcRead, swingShown } from './colour'
 import { changeWords, type ChangeWords } from './changeWords'
+import { pairDoubtNote, pairLeadWords } from './pairNote'
 import type { Seat } from './seats'
 
 /** Simon's abbreviations for the card (29 Nov): LAB and ON read as words, where the VEC's ALP and ONP are codes. */
@@ -25,6 +26,10 @@ export interface SeatCardText {
   fp: SeatCardBar[]
   /** The VEC's two-candidate count, leader on the left; null when withheld, not in, or one-sided. */
   tcp: { a: PartyBucket; b: PartyBucket; aName: string; bName: string; pctA: number; aText: string; bText: string } | null
+  /** VE-348 (ADR 0041): "ON leads on first preferences" when the leader sits outside the VEC's counted pair; null otherwise. */
+  fpLead: string | null
+  /** VE-348: the label over the two-candidate bar in that same seat ("VEC's early count"); null otherwise. */
+  tcpLabel: string | null
   /** The colour story's own figure (Trust's swing, Labor v Coalition's margin); null for the rest. */
   lens: string | null
   /** Words for a seat with nothing in yet. */
@@ -63,10 +68,14 @@ export function seatChip(s: Seat): { party: PartyBucket | null; text: string } {
  */
 export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined): SeatCardText {
   const counted = s.pct === null ? null : `${s.pct.toFixed(1)}% counted`
-  if (!s.leader) return { name: s.name, counted, chip: null, fp: [], tcp: null, lens: null, empty: 'No figures yet', change: colour === 'gains' ? changeWords(s) : null, lvc: null }
+  if (!s.leader) return { name: s.name, counted, chip: null, fp: [], tcp: null, fpLead: null, tcpLabel: null, lens: null, empty: 'No figures yet', change: colour === 'gains' ? changeWords(s) : null, lvc: null }
   const fp = (s.fp ?? []).slice(0, 3).map((f) => ({ party: f.party, name: SHORT[f.party], pct: pc(f.pct), width: Math.max(0, Math.min(100, f.pct)) }))
   const t = s.tcp
   const tcp = t && t.b && !s.tcpWithheld ? { a: t.a, b: t.b, aName: SHORT[t.a], bName: SHORT[t.b], pctA: t.pctA, aText: pc(t.pctA), bText: pc(100 - t.pctA) } : null
+  // The same test the panel uses, so card and panel agree (VE-325). The leader is the outsider in this case (ADR 0041).
+  const leadWords = pairLeadWords(pairDoubtNote(s))
+  const fpLead = leadWords ? `${SHORT[s.leader]} ${leadWords}` : null
+  const tcpLabel = fpLead && tcp ? "VEC's early count" : null
   let lens: string | null = null
   if (colour === 'trust') {
     const sw = swingShown(s, st)
@@ -86,5 +95,5 @@ export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined
       lvc = { kind: 'lvc', base, swing: sw === null || v === 0 ? null : { text: `swing ${v.toFixed(1)} to ${SHORT[sw > 0 ? 'ALP' : toCoalition]}`, party: sw > 0 ? 'ALP' : toCoalition } }
     } else lvc = { kind: 'other', a: s.tcp.a, b: s.tcp.b }
   }
-  return { name: s.name, counted, chip: seatChip(s), fp, tcp, lens, empty: null, change: colour === 'gains' ? changeWords(s) : null, lvc }
+  return { name: s.name, counted, chip: seatChip(s), fp, tcp, fpLead, tcpLabel, lens, empty: null, change: colour === 'gains' ? changeWords(s) : null, lvc }
 }

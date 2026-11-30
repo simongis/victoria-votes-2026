@@ -64,6 +64,12 @@ export function SeatCard({ card }: { card: SeatCardText }) {
       ) : (
         <p className="seatcard__muted">{card.empty}</p>
       )}
+      {/* VE-348 (ADR 0041): the same words as the panel head, so card and panel agree. */}
+      {card.fpLead && (
+        <p className="seatcard__muted" data-testid="seat-card-fplead">
+          <CodedText text={card.fpLead} />
+        </p>
+      )}
       {card.change && <ChangeLine change={card.change} />}
       {card.fp.length > 0 && (
         <ul className="seatcard__fp" aria-label="First preferences">
@@ -80,6 +86,7 @@ export function SeatCard({ card }: { card: SeatCardText }) {
       )}
       {card.tcp && (
         <div className="seatcard__tcp" data-testid="seat-card-tcp">
+          {card.tcpLabel && <p className="seatcard__muted" data-testid="seat-card-tcplabel">{card.tcpLabel}</p>}
           <div className="seatcard__tcpnames">
             <span>
               {card.tcp.aName} <b>{card.tcp.aText}</b>

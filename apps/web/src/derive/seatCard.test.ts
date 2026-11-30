@@ -131,3 +131,38 @@ describe('seatCard Labor v Coalition (VE-328)', () => {
     expect(c.fp).toHaveLength(3)
   })
 })
+
+describe('seatCard wrong-pair seat (VE-348, ADR 0041)', () => {
+  // Outside leader: One Nation tops first preferences while the VEC counts Labor v Liberal.
+  const wrong: Partial<Seat> = {
+    leader: 'ONP',
+    pairDoubt: true,
+    close: true,
+    fp: [
+      { party: 'ONP', votes: 100, pct: 38 },
+      { party: 'ALP', votes: 60, pct: 25 },
+      { party: 'LIB', votes: 50, pct: 20 },
+    ],
+  }
+  it("says the leader leads on first preferences and labels the pair as the VEC's early count", () => {
+    const c = seatCard(seat(wrong), 'leader', st)
+    expect(c.chip).toEqual({ party: null, text: 'In doubt' })
+    expect(c.fpLead).toBe('ON leads on first preferences')
+    expect(c.tcpLabel).toBe("VEC's early count")
+    expect(c.tcp).not.toBeNull()
+  })
+  it('leaves a normal seat alone', () => {
+    const c = seatCard(seat(), 'leader', st)
+    expect(c.fpLead).toBeNull()
+    expect(c.tcpLabel).toBeNull()
+  })
+  it("a withheld count has no bar to label, and a declared seat is the VEC's settled result", () => {
+    expect(seatCard(seat({ ...wrong, tcpWithheld: true }), 'leader', st)).toMatchObject({ fpLead: null, tcpLabel: null })
+    expect(seatCard(seat({ ...wrong, state: 'won' }), 'leader', st)).toMatchObject({ fpLead: null, tcpLabel: null })
+  })
+  it('a pair in doubt where the outsider is only second keeps the old card', () => {
+    const c = seatCard(seat({ pairDoubt: true, leader: 'ALP', fp: [{ party: 'ALP', votes: 100, pct: 40 }, { party: 'ONP', votes: 70, pct: 28 }, { party: 'LIB', votes: 40, pct: 17 }] }), 'leader', st)
+    expect(c.fpLead).toBeNull()
+    expect(c.tcpLabel).toBeNull()
+  })
+})
