@@ -9,7 +9,7 @@ const st = { base_tcp_party_a: 'ALP', base_tcp_party_b: 'LIB', base_tcp_pct_a: 5
 
 describe('hexLabel', () => {
   it('Leader: name, who is leading, and the two-candidate share', () => {
-    expect(hexLabel(seat(), 'leader', st)).toEqual({ name: 'Richmond', leader: 'ALP', lead: 'Labor leading', extra: 'Labor 54.2%, 62% counted' })
+    expect(hexLabel(seat(), 'leader', st)).toEqual({ name: 'Richmond', leader: 'ALP', lead: 'Labor ahead', extra: 'Labor 54.2%, 62% counted' })
   })
   it('says won for a declared seat', () => {
     expect(hexLabel(seat({ state: 'won', tcp: { a: 'LIB', b: 'ALP', pctA: 51 }, leader: 'LIB' }), 'leader', undefined).lead).toBe('Liberal won')
@@ -50,7 +50,7 @@ describe('labelDelay (VE-120, VE-321)', () => {
 describe('hexLabel, pair in doubt (VE-293)', () => {
   const doubt = seat({ fp: [{ party: 'ALP', votes: 1, pct: 40 }, { party: 'GRN', votes: 1, pct: 28 }, { party: 'LIB', votes: 1, pct: 17 }], pct: 60 })
   it("does not call the VEC's pair the seat's result", () => {
-    expect(hexLabel(doubt, 'leader', st).lead).toBe("Labor leading on the VEC's count (final two in doubt)")
+    expect(hexLabel(doubt, 'leader', st).lead).toBe("Labor ahead on the VEC's count (final two may differ)")
   })
   it('leaves a declared seat alone', () => {
     expect(hexLabel({ ...doubt, state: 'won' }, 'leader', st).lead).toBe('Labor won')

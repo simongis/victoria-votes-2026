@@ -29,14 +29,14 @@ afterEach(() => {
 
 describe('pickChipInfo (VE-286)', () => {
   it('says the party, the seat count and how sure the seats are, leaving out empty parts', () => {
-    expect(pickChipInfo('LIB', seats).text).toBe('Liberal · 3 seats · 1 declared · 1 certain · 1 leading')
-    expect(pickChipInfo('COA', seats).text).toBe('Coalition · 4 seats · 2 declared · 1 certain · 1 leading')
-    expect(pickChipInfo('ALP', seats).text).toBe('Labor · 2 seats · all leading · none declared yet')
-    expect(pickChipInfo('ONP', seats).text).toBe('One Nation · 1 seat · all leading · none declared yet · 1 close')
+    expect(pickChipInfo('LIB', seats).text).toBe('Liberal · 3 seats · 1 won · 1 gain or retain · 1 ahead')
+    expect(pickChipInfo('COA', seats).text).toBe('Coalition · 4 seats · 2 won · 1 gain or retain · 1 ahead')
+    expect(pickChipInfo('ALP', seats).text).toBe('Labor · 2 seats · all ahead · none won yet')
+    expect(pickChipInfo('ONP', seats).text).toBe('One Nation · 1 seat · all ahead · none won yet · 1 close')
   })
   it('names a part without a breakdown', () => {
-    expect(pickChipInfo('LIB:strong', seats).text).toBe('Liberal won or firm · 2 seats')
-    expect(pickChipInfo('LIB:pale', seats).text).toBe('Liberal leading · 1 seat')
+    expect(pickChipInfo('LIB:strong', seats).text).toBe('Liberal gain or retain · 2 seats')
+    expect(pickChipInfo('LIB:pale', seats).text).toBe('Liberal ahead · 1 seat')
   })
   it('names the close seats plainly, with no party colour', () => {
     const i = pickChipInfo('DOUBT', seats)
@@ -63,10 +63,10 @@ describe('PickChip', () => {
   it('a committed pick has a clear button that clears it, and the name wears the party colour', () => {
     const onClear = vi.fn()
     const h = show('LIB:strong', false, onClear)
-    expect(h.querySelector('[data-testid=pick-chip]')?.textContent).toContain('Liberal won or firm · 2 seats')
+    expect(h.querySelector('[data-testid=pick-chip]')?.textContent).toContain('Liberal gain or retain · 2 seats')
     expect(h.querySelector<HTMLElement>('.pickchip__text b')!.style.color).not.toBe('')
     const btn = h.querySelector<HTMLButtonElement>('[data-testid=pick-chip-clear]')!
-    expect(btn.getAttribute('aria-label')).toBe('Clear the Liberal, certain highlight')
+    expect(btn.getAttribute('aria-label')).toBe('Clear the Liberal, gain or retain highlight')
     act(() => btn.click())
     expect(onClear).toHaveBeenCalled()
   })

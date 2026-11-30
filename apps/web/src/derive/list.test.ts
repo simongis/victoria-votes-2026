@@ -33,12 +33,12 @@ describe('swingOf', () => {
 
 describe('listRow status', () => {
   const s = (seatv: Seat) => listRow(seatv, undefined).status
-  it('names declared, firm, close, leading and too early', () => {
-    expect(s(seat(1, 'A', 'ALP', 'won', 60))).toBe('Declared')
-    expect(s(seat(1, 'A', 'ALP', 'firm', 70))).toBe('Certain')
-    expect(s(seat(1, 'A', 'ALP', 'leading', 52))).toBe('Within 10 points')
-    expect(s(seat(1, 'A', 'ALP', 'leading', 70))).toBe('Leading')
-    expect(s(seat(1, 'A', null, 'none', null))).toBe('Too early')
+  it('names won, firm, ahead and no figures yet (VE-352)', () => {
+    expect(s(seat(1, 'A', 'ALP', 'won', 60))).toBe('Won')
+    expect(s(seat(1, 'A', 'ALP', 'firm', 70))).toBe('Gain or retain')
+    expect(s(seat(1, 'A', 'ALP', 'leading', 52))).toBe('Ahead')
+    expect(s(seat(1, 'A', 'ALP', 'leading', 70))).toBe('Ahead')
+    expect(s(seat(1, 'A', null, 'none', null))).toBe('No figures yet')
   })
   it('names a wrong-pair seat in doubt (ADR 0042), and it matches the In doubt rail filter', () => {
     const w = { ...seat(1, 'A', null, 'none', 52), wrongPair: true, inDoubt: true } as Seat

@@ -120,7 +120,7 @@ export function multiSentence(r: MultiRow): string {
   // The pair's lead is the VEC's early count, not a lead in the seat (ADR 0042).
   if (r.seat.wrongPair) return `${r.name}: in doubt, the VEC is counting ${r.seat.tcp?.b ? `${partyName(r.seat.tcp.a)} v ${partyName(r.seat.tcp.b)}` : 'a different pair'}.`
   const parts = [`${partyName(m.leader)} ahead by ${points(m.lead)}`]
-  if (r.state === 'settled') parts.push(r.seat.state === 'won' ? 'declared' : 'certain')
+  if (r.state === 'settled') parts.push(r.seat.state === 'won' ? 'won' : 'gain or retain')
   else if (r.state === 'close') parts.push(`within ${CLOSE_PTS} points`)
   if (r.swings > 0) parts.push('lead changed')
   return `${r.name}: ${parts.join(', ')}.`

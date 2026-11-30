@@ -86,7 +86,7 @@ export const withStatus = (p: Picks, status: RailFilter | null): Picks => ({
 })
 
 const whoName = (who: FocusWho): string => (who === 'COA' ? 'Coalition' : who === 'XB' ? 'All others' : PARTY_NAMES[who])
-const PART_NAMES: Record<FocusPart, string> = { strong: 'certain', pale: 'leading' }
+const PART_NAMES: Record<FocusPart, string> = { strong: 'gain or retain', pale: 'ahead' }
 
 export const focusName = (f: Focus): string => {
   if (f === DOUBT) return 'Close seats'
@@ -125,5 +125,5 @@ export function focusDetail(seats: Map<number, Seat>, f: Focus): FocusDetail {
 export function focusSummary(f: Focus, d: FocusDetail): string {
   if (f === DOUBT) return `${d.total} close ${d.total === 1 ? 'seat' : 'seats'}`
   if (d.total > 0 && d.declared === d.total) return `${d.name} won ${d.total} ${d.total === 1 ? 'seat' : 'seats'}`
-  return `${d.name} ${d.total} seats: ${d.declared} declared, ${d.firm} certain, ${d.leading} leading, ${d.inDoubt} close`
+  return `${d.name} ${d.total} seats: ${d.declared} won, ${d.firm} gain or retain, ${d.leading} likely or ahead, ${d.inDoubt} close`
 }

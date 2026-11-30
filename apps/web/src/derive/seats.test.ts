@@ -451,6 +451,10 @@ describe('a seat whose pair is in doubt (VE-293)', () => {
   it('flags the seat and gives no lead line, projected or counted', () => {
     expect(doubt.pairDoubt).toBe(true)
     expect(sound.pairDoubt).toBe(false)
+    // VE-352: one rule for Close. A pair in doubt with a party leader is counted in "N close" and the rail, as the chip says.
+    expect(doubt.close).toBe(true)
+    expect(doubt.inDoubt).toBe(true)
+    expect(sound.close).toBe(false)
     expect(panelLeadLine(doubt, null, null)).toBeNull()
     expect(panelLeadLine(doubt, { a: 100, b: 50 }, 20_000)).toBeNull()
     expect(panelLeadLine(sound, null, null)).not.toBeNull()

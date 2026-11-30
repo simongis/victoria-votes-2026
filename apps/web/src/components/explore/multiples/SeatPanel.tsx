@@ -42,7 +42,7 @@ export function SeatPanel({ row, total, times, final, onBack, onOpen }: Props) {
       <p className="multi__seat-lead" data-testid="multi-seat-lead">
         <span className="sq" style={{ background: leaderCss({ ...row.seat, leader: f.leader }, pal) }} aria-hidden />
         {f.leadLine}
-        {f.declared && <span className="multi__seat-done" data-testid="multi-seat-declared"> <span aria-hidden>✓</span> Declared</span>}
+        {f.declared && <span className="multi__seat-done" data-testid="multi-seat-declared"> <span aria-hidden>✓</span> Won</span>}
       </p>
       {f.changes && <p className="multi__seat-changes" data-testid="multi-seat-changes">{f.changes}</p>}
       {f.counted !== null && <p className="multi__seat-counted" data-testid="multi-seat-counted">{f.counted}% {final ? 'turnout' : 'counted'}</p>}

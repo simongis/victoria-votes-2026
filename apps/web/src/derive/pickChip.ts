@@ -7,7 +7,7 @@ import type { Seat } from './seats'
 /** VE-286: what the pick chip says and the colours it and the picked seats' outline wear. */
 
 const INK: [number, number, number] = [18, 18, 18]
-const PART_WORDS = { strong: 'won or firm', pale: 'leading' } as const
+const PART_WORDS = { strong: 'gain or retain', pale: 'ahead' } as const
 
 /** The party a pick stands for: itself, the Coalition's Liberal, the crossbench's Independent; none for the close seats. */
 const pickBucket = (f: Focus): PartyBucket | null => {
@@ -37,13 +37,13 @@ export interface PickChipInfo {
   edge: string
 }
 
-/** A whole-party pick says how sure its seats are, leaving out the empty parts (one part alone reads "all leading"), but names an empty declared part. */
+/** A whole-party pick says how sure its seats are, leaving out the empty parts (one part alone reads "all ahead"), but names an empty won part. */
 function breakdown(d: ReturnType<typeof focusDetail>): string {
-  const parts: [number, string][] = [[d.declared, 'declared'], [d.firm, 'certain'], [d.leading, 'leading']]
+  const parts: [number, string][] = [[d.declared, 'won'], [d.firm, 'gain or retain'], [d.leading, 'ahead']]
   const on = parts.filter(([n]) => n > 0)
   const words = on.length === 1 && d.total > 0 ? [`all ${on[0]![1]}`] : on.map(([n, w]) => `${n} ${w}`)
-  // Simon: say "none declared" outright, so a missing part is not read as an omission (the other empty parts stay out).
-  if (d.declared === 0 && d.total > 0) words.push('none declared yet')
+  // Simon: say "none won" outright, so a missing part is not read as an omission (the other empty parts stay out).
+  if (d.declared === 0 && d.total > 0) words.push('none won yet')
   if (d.inDoubt > 0) words.push(`${d.inDoubt} close`)
   return words.length ? ` · ${words.join(' · ')}` : ''
 }

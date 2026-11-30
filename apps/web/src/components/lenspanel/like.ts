@@ -6,6 +6,7 @@
 import type { PartyBucket } from '@vic26/schema'
 import type { Seat } from '../../derive/seats'
 import { PARTY_NAMES } from '../../parties'
+import { seatStatus, statusText } from '../../derive/seatStatus'
 
 export interface LikeMeasure {
   key: 'pct_bachelor_plus' | 'pct_born_overseas' | 'pct_renting' | 'pct_trades_labour' | 'people_per_km2' | 'pct_irsd_q1'
@@ -176,7 +177,7 @@ export function likeSummary(rows: readonly LikeRow[], picked: number | null): st
 export function voteLine(s: Seat): string {
   if (s.tcp && s.tcp.b) return `${PARTY_NAMES[s.tcp.a]} ${Math.round(s.tcp.pctA)}% v ${PARTY_NAMES[s.tcp.b]} ${Math.round(100 - s.tcp.pctA)}%`
   if (s.wrongPair) return 'In doubt'
-  if (s.leader) return `${PARTY_NAMES[s.leader]} leading`
+  if (s.leader) return statusText(seatStatus(s), (p) => PARTY_NAMES[p])
   if (s.base) return `Held by ${PARTY_NAMES[s.base]} in ${s.baseNote || '2022'}`
   return 'No result yet'
 }

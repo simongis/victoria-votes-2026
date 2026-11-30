@@ -74,7 +74,7 @@ const GAINS_MORE = [
 
 const COLOUR_INFO: Record<Colour, string> = {
   // VE-303: the legend above draws the tick (Declared), so the sentence no longer repeats it.
-  leader: 'Each seat takes its leader’s colour: faint early, stronger once likely, solid once certain or won.',
+  leader: 'Each seat takes its leader’s colour: faint when ahead, solid once gain or retain or won.',
   trust: `Colour is the swing to or from Labor since 2022, set against how close the seat is. Swing shows once ${SWING_MIN_PCT}% of a seat is counted.`,
   gains: GAINS_INFO,
   lvc: 'Labor against the Liberals or Nationals: red where Labor leads, blue where the Coalition leads, darker the bigger the lead (under 2, 2 to 6, 6 to 12, 12 to 20, 20 points or more). Pale seats are not Labor v Coalition: another pair is in the final two, or that pair may be wrong.',
@@ -141,7 +141,7 @@ function LeaderKey({ noFigures, earlyOnly, tally, pick }: { noFigures?: boolean;
       ))}
       {/* VE-226 (finding 6): the tick means declared everywhere, so it has its own entry rather than sitting beside "certain". */}
       <span className={`lkey__item lkey__tick${earlyOnly ? ' lkey__item--late' : ''}`} data-testid="key-declared">
-        <b className="lkey__ticksym" aria-hidden>{'✓'}</b> declared
+        <b className="lkey__ticksym" aria-hidden>{'✓'}</b> Won
       </span>
       {/* VE-254 (F2): grey at rest was unnamed. A striped pale swatch, drawn as the seats are, says "No figures yet" while any seat has none. */}
       {noFigures && (

@@ -195,13 +195,13 @@ const smallLine = (cx: number, cy: number) => `M${cx - 9} ${cy - 3}L${cx - 4} ${
 
 /**
  * Race-moved: one seat's small chart drawn large. The line is the 2022 holder's lead; above the faint middle line they
- * are ahead, below they trail, and where it crosses the lead changed. Then the faded (won or certain, not at the Final)
+ * are ahead, below they trail, and where it crosses the lead changed. Then the faded (won, gain or retain; not at the Final)
  * and the shaded (close) seats.
  */
 export function RaceMovedArt({ final, closePts }: { final: boolean; closePts: number }) {
   const cross = crossings(RACE_LINE, RACE_MID)[0] ?? 78
   return (
-    <Art name="race-moved" height={140} title={`A seat's small chart: the line is the 2022 holder's lead over the night, above the faint middle line when ahead, below when behind; where it crosses, the lead changed.${final ? '' : ' Faded: won or certain.'} Shaded: a race within ${closePts} points.`}>
+    <Art name="race-moved" height={140} title={`A seat's small chart: the line is the 2022 holder's lead over the night, above the faint middle line when ahead, below when behind; where it crosses, the lead changed.${final ? '' : ' Faded: won, gain or retain.'} Shaded: a race within ${closePts} points.`}>
       {() => (
         <>
           <polygon points={hexPoints(60, 58, 50)} fill="var(--map-paper)" stroke={EDGE} strokeWidth={1.2} />
@@ -219,7 +219,7 @@ export function RaceMovedArt({ final, closePts }: { final: boolean; closePts: nu
             <g data-testid="lens-art-faded">
               <polygon points={hexPoints(16, 126, 13)} fill="var(--map-paper)" stroke={EDGE} strokeWidth={1} />
               <path d={smallLine(16, 126)} className="lens-art__line lens-art__line--faded" stroke="var(--party-alp)" />
-              <Label x={34} y={130}>Faded: won or certain</Label>
+              <Label x={34} y={130}>Faded: won, gain or retain</Label>
             </g>
           )}
           <g transform={final ? 'translate(-164 0)' : undefined}>

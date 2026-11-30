@@ -262,10 +262,10 @@ describe('seatPaint under Changing hands (VE-326: change only, three states)', (
         expect(c.gain).toBe(true)
         expect(c.dash).toBeUndefined()
       })
-      it('a Likely lead is the Likely step, never the faint Early step', () => {
+      it('a Likely lead counts as changed (Simon, 1 Dec; gainShown): solid with the dark edge, like a firm one', () => {
         const c = seatPaint(seat({ leader: 'ALP', base: 'LIB', state: 'leading', pct: 30, changing: true, likely: true }), st(), 'gains', p, true)
         expect(c.gain).toBe(true)
-        expect(c.rgb).not.toEqual(gainsTintRgb('ALP', p))
+        expect(c.dash).toBeUndefined()
       })
       it('another party ahead, not settled: pale tint of the leader with a dashed edge in the holder colour, not lifted', () => {
         const c = seatPaint(ahead, st(), 'gains', p, true)

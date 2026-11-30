@@ -53,8 +53,8 @@ describe('focus', () => {
     expect(focusName('ALP')).toBe('Labor')
     expect(focusName('COA')).toBe('Coalition')
     expect(focusName('XB')).toBe('All others')
-    expect(focusName('ALP:strong')).toBe('Labor, certain')
-    expect(focusName('NAT:pale')).toBe('Nationals, leading')
+    expect(focusName('ALP:strong')).toBe('Labor, gain or retain')
+    expect(focusName('NAT:pale')).toBe('Nationals, ahead')
   })
   it('an in-doubt pick lights the in-doubt seats whatever their leader, and a bare leader (the rail) cannot tell', () => {
     expect(inFocus('DOUBT', seat(1, 'ALP', 'leading', true))).toBe(true)
@@ -109,8 +109,8 @@ describe('focus', () => {
     ])
     expect(focusDetail(seats, 'ALP')).toEqual({ name: 'Labor', total: 3, declared: 1, firm: 1, leading: 1, inDoubt: 1 })
     expect(focusDetail(seats, 'COA')).toEqual({ name: 'Coalition', total: 2, declared: 1, firm: 0, leading: 1, inDoubt: 1 })
-    expect(focusDetail(seats, 'ALP:pale')).toEqual({ name: 'Labor, leading', total: 1, declared: 0, firm: 0, leading: 1, inDoubt: 1 })
-    expect(focusDetail(seats, 'ALP:strong')).toEqual({ name: 'Labor, certain', total: 2, declared: 1, firm: 1, leading: 0, inDoubt: 0 })
+    expect(focusDetail(seats, 'ALP:pale')).toEqual({ name: 'Labor, ahead', total: 1, declared: 0, firm: 0, leading: 1, inDoubt: 1 })
+    expect(focusDetail(seats, 'ALP:strong')).toEqual({ name: 'Labor, gain or retain', total: 2, declared: 1, firm: 1, leading: 0, inDoubt: 0 })
   })
 })
 
@@ -133,6 +133,6 @@ describe('focusSummary (VE-109)', () => {
     expect(focusSummary('ALP', d({ name: 'Greens', total: 1, declared: 1, firm: 0, leading: 0, inDoubt: 0 }))).toBe('Greens won 1 seat')
   })
   it('keeps the breakdown for a party pick', () => {
-    expect(focusSummary('ALP', d({ name: 'Labor', total: 5, declared: 1, firm: 1, leading: 3, inDoubt: 2 }))).toBe('Labor 5 seats: 1 declared, 1 certain, 3 leading, 2 close')
+    expect(focusSummary('ALP', d({ name: 'Labor', total: 5, declared: 1, firm: 1, leading: 3, inDoubt: 2 }))).toBe('Labor 5 seats: 1 won, 1 gain or retain, 3 likely or ahead, 2 close')
   })
 })

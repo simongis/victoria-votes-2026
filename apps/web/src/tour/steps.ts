@@ -12,7 +12,7 @@ export interface TourStep {
 
 export const TOUR_STEPS: readonly TourStep[] = [
   // VE-217 (ADR 0032): a phone has one Victoria map the reader zooms, so the step says how (a desktop's wheel zooms too).
-  { id: 'map', selector: '.panes', side: 'bottom', title: 'The seats', text: 'Each seat takes its leading party’s colour: faint for an early lead, solid once certain or won. Zoom in and tap a seat.' },
+  { id: 'map', selector: '.panes', side: 'bottom', title: 'The seats', text: 'Each seat takes its leading party’s colour: faint when ahead, stronger once likely, solid for gain or retain and won. Zoom in and tap a seat.' },
   // Phone only: the shape, the colours, "More ways to see it" and Rewind all live behind this button there (ADR 0018, VE-144a).
   { id: 'view', selector: '.view-sheet__btn', side: 'right', title: 'View', text: 'Map or Hex, the colours, more ways to see the results, and Rewind the night.' },
   { id: 'tally', selector: '.band .tl', side: 'bottom', title: 'The tally', text: 'Seats by party, solid colours first. 45 makes a majority.' },

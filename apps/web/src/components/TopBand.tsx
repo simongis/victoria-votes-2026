@@ -57,8 +57,8 @@ const OTHERS: PartyBucket[] = OTHERS_KEY
 /** The lanes run from 0 to this many seats, so the shared 45 line sits at three quarters (45 of 60); a bigger lead stretches the scale. */
 const LANE_SCALE = 60
 
-/** A party's seats at each Leader step: early lead, likely, solid (firm or won). */
-type Steps = [number, number, number]
+/** A party's seats at each Leader step: ahead, likely, solid (firm or won), plus how many of the solid ones are declared won (VE-352: the tally words split them). */
+type Steps = [number, number, number, number]
 
 interface Seg {
   key: string
@@ -74,8 +74,9 @@ function stepCounts(seats: Map<number, Seat>): Map<PartyBucket, Steps> {
   for (const s of seats.values()) {
     const step = leadStep(s)
     if (step === null || !s.leader) continue
-    const row = out.get(s.leader) ?? [0, 0, 0]
+    const row = out.get(s.leader) ?? [0, 0, 0, 0]
     row[step] += 1
+    if (s.state === 'won') row[3] += 1
     out.set(s.leader, row)
   }
   return out
@@ -85,7 +86,7 @@ function stepCounts(seats: Map<number, Seat>): Map<PartyBucket, Steps> {
 function lanesOf(seats: Map<number, Seat>, lanes: readonly Contender[]): Record<Contender, Seg[]> {
   const counts = stepCounts(seats)
   const seg = (party: PartyBucket): Seg => {
-    const steps = counts.get(party) ?? [0, 0, 0]
+    const steps = counts.get(party) ?? [0, 0, 0, 0]
     return { key: party, party, steps, n: steps[0] + steps[1] + steps[2] }
   }
   const out = { ALP: [], COA: [], ONP: [], GRN: [] } as Record<Contender, Seg[]>
@@ -93,10 +94,11 @@ function lanesOf(seats: Map<number, Seat>, lanes: readonly Contender[]): Record<
   return out
 }
 
-/** The step counts in words for a name: "6 won or firm, 3 likely, 2 early lead" (only the parts that exist). */
-const stepWords = (steps: Steps, declared = false): string =>
+/** The step counts in words for a name: "6 won, 2 gain or retain, 3 likely, 2 ahead" (only the parts that exist). */
+const stepWords = (steps: Steps): string =>
   [
-    steps[2] > 0 ? `${steps[2]} ${declared ? 'won' : 'won or certain'}` : null,
+    steps[3] > 0 ? `${steps[3]} won` : null,
+    steps[2] - steps[3] > 0 ? `${steps[2] - steps[3]} ${LEAD_STEP_WORDS[2].toLowerCase()}` : null,
     steps[1] > 0 ? `${steps[1]} likely` : null,
     steps[0] > 0 ? `${steps[0]} ${LEAD_STEP_WORDS[0].toLowerCase()}` : null,
   ]
@@ -221,12 +223,12 @@ export function ReadingKey({ sourceNote, className, colourInfo, final, dataLabel
       )}
       {colourInfo && <div className="key__colour" data-testid="colour-info">{colourInfo}</div>}
       {/* VE-221 (B3): the one line on when seats settle; at Final there is nothing left to settle. */}
-      {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones can take weeks.</p>}
+      {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones take weeks.</p>}
       {!final && <p data-testid="info-media-calls">{MEDIA_CALLS_NOTE}</p>}
       {/* VE-170: the colour rule is said once, in colourInfo above; the tick key below is all this adds. */}
       {!final && !marksDrawn && (
         <ul className="key">
-          <li><span className="key__tick" aria-hidden>&#10003;</span> Declared by the VEC</li>
+          <li><span className="key__tick" aria-hidden>&#10003;</span> Won (declared by the VEC)</li>
           <li><span className="sq sq--none" /> No figures yet</li>
         </ul>
       )}
@@ -252,7 +254,7 @@ export function TopBand(p: TopBandProps) {
   const { focus, onFocus, onPreview } = p
   const [hover, setHover] = useState<Focus | null>(null)
   const sides = sideTotals(p.tally)
-  const aria = (Object.keys(sides) as Side[]).filter((s) => sides[s].all > 0).map((s) => `${SIDE_NAMES[s]} ${sides[s].all} (${sides[s].firm} certain)`)
+  const aria = (Object.keys(sides) as Side[]).filter((s) => sides[s].all > 0).map((s) => `${SIDE_NAMES[s]} ${sides[s].all} (${sides[s].firm} won, gain or retain)`)
 
   // VE-269: the two contenders with the most seats get the lanes; everyone else is a chip below.
   const lanes = raceLanes(p.tally)
@@ -324,7 +326,7 @@ export function TopBand(p: TopBandProps) {
       ))}
     </span>
   )
-  const stepsFor = (parties: readonly PartyBucket[]): Steps => parties.reduce<Steps>((a, q) => { const c = counts.get(q); return c ? [a[0] + c[0], a[1] + c[1], a[2] + c[2]] : a }, [0, 0, 0])
+  const stepsFor = (parties: readonly PartyBucket[]): Steps => parties.reduce<Steps>((a, q) => { const c = counts.get(q); return c ? [a[0] + c[0], a[1] + c[1], a[2] + c[2], a[3] + c[3]] : a }, [0, 0, 0, 0])
   /** One name and count in the key. The phone shows the short name. */
   const chip = (f: Focus, full: string, short: string | null, parties: readonly PartyBucket[], n: number, opts: { testId?: string; head?: boolean; wideOnlyAtZero?: boolean; /** VE-337: a lane says "leading" and how many the VEC has declared, so the count is not read as a media-style win. */ lead?: { declared: number } }) => (
     <button
@@ -333,7 +335,7 @@ export function TopBand(p: TopBandProps) {
       data-dim={!inShown(parties, null)}
       data-focus={f}
       data-zero={n === 0 || undefined}
-      {...target(f, `${full}: ${n} seats${n > 0 ? ` (${stepWords(stepsFor(parties), declared)})` : ''}. Highlight on the views`)}
+      {...target(f, `${full}: ${n} seats${n > 0 ? ` (${stepWords(stepsFor(parties))})` : ''}. Highlight on the views`)}
     >
       {swatch(parties)}
       <span className="tl__name">
@@ -349,8 +351,8 @@ export function TopBand(p: TopBandProps) {
       <Count value={n} testId={opts.testId} />
       {opts.lead && n > 0 && (
         <span className="tl__lead">
-          <span className="tl__lead-word"> leading</span>
-          <span className="tl__lead-decl"> · {opts.lead.declared} declared</span>
+          <span className="tl__lead-word"> ahead</span>
+          <span className="tl__lead-decl"> · {opts.lead.declared} won</span>
         </span>
       )}
     </button>
@@ -551,9 +553,9 @@ export function TopBand(p: TopBandProps) {
         data-dim={!inShown([x.party], null)}
         data-empty={!on}
         data-focus={x.party}
-        title={on ? `${name}: ${x.n} (${stepWords(x.steps, declared)})` : undefined}
+        title={on ? `${name}: ${x.n} (${stepWords(x.steps)})` : undefined}
         style={{ width: `${(x.n / scale) * 100}%` }}
-        {...(on ? target(x.party, `${name} in the bar: ${x.n} seats (${stepWords(x.steps, declared)}). Highlight on the views`) : { 'aria-hidden': true })}
+        {...(on ? target(x.party, `${name} in the bar: ${x.n} seats (${stepWords(x.steps)}). Highlight on the views`) : { 'aria-hidden': true })}
       >
         {on && order.filter((s) => x.steps[s] > 0).map((s) => <span key={s} className="tl__step" data-step={s} style={{ flexGrow: x.steps[s], background: css(stepRgb(x.party, s, pal)) }} />)}
       </Tag>

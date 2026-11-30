@@ -4,6 +4,7 @@ import type { Colour } from '../state/view'
 import { lvcRead, swingShown } from './colour'
 import { isPairDoubt } from './pairNote'
 import type { Seat } from './seats'
+import { seatStatus, statusText } from './seatStatus'
 
 export interface HexLabelText {
   name: string
@@ -26,7 +27,9 @@ export function hexLabel(s: Seat, colour: Colour, st: DistrictStatic | undefined
   if (!s.leader) return { name: s.name, leader: null, lead: 'No figures yet', extra: colour === 'certainty' ? 'Nothing counted yet' : null }
   // VE-293: a lead between a pair that may be the wrong two is the VEC's count, not the seat's result.
   const doubt = s.state === 'leading' && isPairDoubt(s)
-  const lead = doubt ? `${PARTY_NAMES[s.leader]} leading on the VEC's count (final two in doubt)` : `${PARTY_NAMES[s.leader]} ${s.state === 'won' ? 'won' : s.state === 'firm' ? 'certain lead' : 'leading'}`
+  // VE-352: the same words as the chip. A doubtful pair is "Close", with the reason added (never "In doubt": that is grey).
+  const words = statusText(seatStatus(s), (p) => PARTY_NAMES[p])
+  const lead = doubt ? `${words} on the VEC's count (final two may differ)` : words
   const share = s.tcp ? `${PARTY_NAMES[s.tcp.a]} ${s.tcp.pctA.toFixed(1)}%` : null
   // FB-182: the hex prints a bare % counted, so the label says what it is on every colour (a declared seat prints none).
   const counted = s.pct !== null && s.state !== 'won' ? `${Math.round(s.pct)}% counted` : null

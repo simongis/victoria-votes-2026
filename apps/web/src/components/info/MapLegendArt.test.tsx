@@ -35,7 +35,31 @@ describe('Leader map key: the full key (VE-308, round 2 pick L2)', () => {
     expect(rows).toEqual(['ALP', 'LIB', 'NAT', 'GRN', 'ONP'])
     for (const g of el.querySelectorAll('[data-row]')) expect(g.querySelectorAll('rect')).toHaveLength(3)
     const t = texts(el)
-    for (const w of ['Early', 'Likely', 'Won', 'Labor', 'Liberal', 'One Nation', 'Declared', 'No figures yet']) expect(t).toContain(w)
+    for (const w of ['Ahead', 'Likely', 'Gain or retain', 'Labor', 'Liberal', 'One Nation', 'Won', 'No figures yet']) expect(t).toContain(w)
+  })
+  it('gives every row three swatches under the three headers, light to full, drawn at once (VE-352)', () => {
+    const el = render(<LeaderArt tally={tallyOf({ ALP: 40, LIB: 20, ONP: 3, IND: 2 })} />)
+    const heads = [...el.querySelectorAll('text')].filter((t) => ['Ahead', 'Likely', 'Gain or retain'].includes(t.textContent ?? ''))
+    expect(heads).toHaveLength(3)
+    const lum = (hex: string) => {
+      const [r, g, b] = (hex.match(/\d+/g) ?? []).map(Number)
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const rows = [...el.querySelectorAll('[data-row]')]
+    expect(rows.map((g) => g.getAttribute('data-row'))).toEqual(expect.arrayContaining(['ALP', 'LIB', 'NAT', 'GRN', 'IND', 'ONP']))
+    for (const g of rows) {
+      const cells = [...g.querySelectorAll('rect')]
+      expect(cells, g.getAttribute('data-row') ?? '').toHaveLength(3)
+      cells.forEach((c, i) => {
+        // Each swatch sits centred under its header.
+        expect(Number(c.getAttribute('x')) + Number(c.getAttribute('width')) / 2).toBe(Number(heads[i]!.getAttribute('x')))
+        // The key must read at once: no fade-in that leaves a column empty in a screenshot.
+        expect(c.getAttribute('class') ?? '').not.toContain('legend-art__cell')
+      })
+      const l = cells.map((c) => lum(c.getAttribute('fill') ?? ''))
+      expect(l[0], g.getAttribute('data-row') ?? '').toBeGreaterThan(l[1]!)
+      expect(l[1]).toBeGreaterThan(l[2]!)
+    }
   })
   it('still draws the main four rows before any figures (VE-312)', () => {
     const el = render(<LeaderArt tally={tallyOf({})} />)

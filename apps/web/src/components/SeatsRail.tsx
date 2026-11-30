@@ -366,7 +366,7 @@ function Row({ r, selected, mark, line, series, total, scale, final, onSelect }:
   const fx = useFx()
   const change = fx.active ? fx.changes.get(r.id) : undefined
   const was = change?.flipped ? fx.prevSeats.get(r.id) : undefined
-  const won = r.status === 'Declared' && !final
+  const won = r.status === 'Won' && !final
   const words = resultWords(r.seat)
   // Counts and flips tint the row (alternating names restart the animation on a seat that changes on two ticks running);
   // reduced motion outlines it instead.

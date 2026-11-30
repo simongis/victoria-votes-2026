@@ -6,15 +6,14 @@ import type { DistrictStatic, PartyBucket } from '@vic26/schema'
 import { inFocus, type Focus } from './focus'
 import { PARTY_NAMES, agree } from '../parties'
 import type { Seat } from './seats'
-
-/** Two-candidate gap (leader minus the rest, in points) under which a seat is "Within 10 points" (the seat's screen reader word; the band's "close" count is a different rule, IN_DOUBT_TCP_PCT). */
-export const CLOSE_PTS = 10
+import { seatStatus, type SeatStatusKind } from './seatStatus'
 
 /** Leader's 2CP lead over the field in points; null when no 2CP figure is in. */
 export const marginPts = (s: Seat): number | null => (s.tcp ? Math.abs(2 * s.tcp.pctA - 100) : null)
 
-export type ListStatus = 'Declared' | 'Certain' | 'Within 10 points' | 'In doubt' | 'Leading' | 'Too early'
-const STATUS_ORDER: ListStatus[] = ['Declared', 'Certain', 'Within 10 points', 'In doubt', 'Leading', 'Too early']
+// VE-352: the same words as the chip, key and tally (derive/seatStatus.ts).
+export type ListStatus = 'Won' | 'Gain or retain' | 'Likely' | 'Close' | 'In doubt' | 'Ahead' | 'No figures yet'
+const STATUS_ORDER: ListStatus[] = ['Won', 'Gain or retain', 'Likely', 'Close', 'In doubt', 'Ahead', 'No figures yet']
 
 export interface ListRow {
   id: number
@@ -46,13 +45,8 @@ export function swingOf(s: Seat, st: DistrictStatic | undefined): ListRow['swing
   return { party: s.tcp.a, pts: s.tcp.pctA - before }
 }
 
-function statusOf(s: Seat, margin: number | null): ListStatus {
-  if (s.state === 'won') return 'Declared'
-  // ADR 0042 (VE-351): a wrong-pair seat is counted but has no leader.
-  if (!s.leader) return s.wrongPair ? 'In doubt' : 'Too early'
-  if (s.state === 'firm') return 'Certain'
-  return margin !== null && margin < CLOSE_PTS ? 'Within 10 points' : 'Leading'
-}
+const STATUS_OF: Record<SeatStatusKind, ListStatus> = { won: 'Won', gain: 'Gain or retain', retain: 'Gain or retain', clear: 'Gain or retain', likely: 'Likely', close: 'Close', ahead: 'Ahead', doubt: 'In doubt', none: 'No figures yet' }
+const statusOf = (s: Seat): ListStatus => STATUS_OF[seatStatus(s).kind]
 
 /** Nothing left to count is a finite, huge share so it sorts last (and subtracts cleanly) rather than becoming Infinity. */
 export function leadShare(s: Seat): number | null {
@@ -62,7 +56,7 @@ export function leadShare(s: Seat): number | null {
 
 export function listRow(s: Seat, st: DistrictStatic | undefined): ListRow {
   const margin = marginPts(s)
-  return { id: s.id, name: s.name, leader: s.leader, margin, swing: swingOf(s, st), pct: s.pct, lead: leadShare(s), status: statusOf(s, margin), seat: s }
+  return { id: s.id, name: s.name, leader: s.leader, margin, swing: swingOf(s, st), pct: s.pct, lead: leadShare(s), status: statusOf(s), seat: s }
 }
 
 const valueOf = (r: ListRow, k: SortKey): string | number | null => {

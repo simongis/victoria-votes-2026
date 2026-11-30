@@ -58,20 +58,21 @@ describe('seatCard', () => {
       expect(chip({})).toEqual({ party: 'ALP', text: 'LAB ahead' })
       expect(chip({ leader: 'LIB', base: 'ALP' })).toEqual({ party: 'LIB', text: 'LIB ahead' })
     })
-    it('likely or firm and the 2022 holder: "retain"', () => {
-      expect(chip({ likely: true })).toEqual({ party: 'ALP', text: 'LAB retain' })
+    it('firm and the 2022 holder: "retain"; likely is "likely" (VE-352)', () => {
       expect(chip({ state: 'firm' })).toEqual({ party: 'ALP', text: 'LAB retain' })
+      expect(chip({ likely: true })).toEqual({ party: 'ALP', text: 'LAB likely' })
     })
-    it('likely or firm and not the 2022 holder: "gain"', () => {
-      expect(chip({ leader: 'LIB', likely: true, changing: true })).toEqual({ party: 'LIB', text: 'LIB gain' })
+    it('firm and not the 2022 holder: "gain"', () => {
       expect(chip({ leader: 'ONP', state: 'firm', changing: true })).toEqual({ party: 'ONP', text: 'ON gain' })
+      expect(chip({ leader: 'LIB', likely: true, changing: true })).toEqual({ party: 'LIB', text: 'LIB likely' })
     })
-    it('no 2022 holder to compare with falls back to "ahead"', () => {
-      expect(chip({ likely: true, base: null })).toEqual({ party: 'ALP', text: 'LAB ahead' })
+    it('firm with no 2022 holder is a "clear lead"', () => {
+      expect(chip({ state: 'firm', base: null })).toEqual({ party: 'ALP', text: 'LAB clear lead' })
+      expect(chip({ likely: true, base: null })).toEqual({ party: 'ALP', text: 'LAB likely' })
     })
-    it('close, or the VEC pair in doubt: "In doubt", in no party\'s colour', () => {
-      expect(chip({ close: true, likely: true })).toEqual({ party: null, text: 'In doubt' })
-      expect(chip({ pairDoubt: true, state: 'firm' })).toEqual({ party: null, text: 'In doubt' })
+    it("close, or the VEC pair in doubt: Close, X ahead, in the party's own colour, never In doubt", () => {
+      expect(chip({ close: true, likely: true })).toEqual({ party: 'ALP', text: 'Close · LAB ahead' })
+      expect(chip({ pairDoubt: true, state: 'firm' })).toEqual({ party: 'ALP', text: 'Close · LAB ahead' })
     })
     it('declared by the VEC: "won", or "gain (won)" from the 2022 holder', () => {
       expect(chip({ state: 'won' })).toEqual({ party: 'ALP', text: 'LAB won' })
@@ -100,7 +101,7 @@ describe('seatCard change line (VE-328)', () => {
   })
   it('carries the shared words, leader and holder under gains', () => {
     const c = seatCard(seat({ ...gainSeat, state: 'won' }), 'gains', st).change
-    expect(c?.line).toBe('LIB gain from LAB')
+    expect(c?.line).toBe('LIB won from LAB')
     expect(c?.leader).toBe('LIB')
     expect(c?.holder).toBe('ALP')
   })

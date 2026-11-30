@@ -14,6 +14,7 @@ import { readMinimised, writeMinimised } from './components/inset/pref'
 import { FxAnnouncer, FxProvider, useUpdateEffects } from './components/Effects'
 import { MapPane, type MapApi } from './components/MapPane'
 import { PickChip } from './components/PickChip'
+import { UpdateBar } from './components/UpdateBar'
 import { pickEdge } from './derive/pickChip'
 import { Rewind } from './components/Rewind'
 import { ClosestSeats } from './components/ClosestSeats'
@@ -873,6 +874,7 @@ export function App() {
           <span className="footer__fill" />
         </footer>
         <FxAnnouncer seats={seats} />
+        <UpdateBar enabled={PUBLIC_BUILD} />
       </div>
      </FxProvider>
     </PaletteContext.Provider>

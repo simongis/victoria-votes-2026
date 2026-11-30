@@ -5,6 +5,7 @@
 import type { PartyBucket } from '@vic26/schema'
 import { LIKELY_FROM_PCT, type Seat } from '../derive/seats'
 import { PARTY_NAMES } from '../parties'
+import { seatStatus, statusText } from '../derive/seatStatus'
 import { css, type Palette, type Rgb } from '../theme/theme'
 
 export type { Rgb }
@@ -53,7 +54,8 @@ export const seatCss = (s: Seat | undefined, pal: Palette): string => css(seatRg
 export { LIKELY_FROM_PCT }
 /** Leader's three steps of a party colour: 0 early lead, 1 likely, 2 solid (firm or won). */
 export type LeadStep = 0 | 1 | 2
-export const LEAD_STEP_WORDS = ['Early lead', 'Likely', 'Won or certain'] as const
+// VE-352: the ABC-aligned words. The solid step is firm (gain or retain); a declared seat adds the tick, labelled "Won".
+export const LEAD_STEP_WORDS = ['Ahead', 'Likely', 'Gain or retain'] as const
 
 /** A seat's step, or null with no figures. Firm and won are solid; a leading seat is early until it is Likely (ADR 0033, `Seat.likely`). */
 export function leadStep(s: Seat | undefined): LeadStep | null {
@@ -97,8 +99,7 @@ export function leaderRgb(s: Seat | undefined, pal: Palette): Rgb {
 export const leaderCss = (s: Seat | undefined, pal: Palette): string => css(leaderRgb(s, pal))
 
 export function seatLabel(s: Seat): string {
-  if (s.wrongPair) return `${s.name}: in doubt, the VEC is counting a different pair`
-  if (!s.leader) return `${s.name}: no figures yet`
-  const what = s.state === 'won' ? 'won' : s.state === 'firm' ? 'certain lead' : 'leading'
-  return `${s.name}: ${PARTY_NAMES[s.leader]} ${what}`
+  // VE-352: the same words as the chip, hover label and list (derive/seatStatus.ts).
+  if (s.wrongPair && !s.leader) return `${s.name}: in doubt, the VEC is counting a different pair`
+  return `${s.name}: ${statusText(seatStatus(s), (p) => PARTY_NAMES[p]).replace('No figures yet', 'no figures yet')}`
 }

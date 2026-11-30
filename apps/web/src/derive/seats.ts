@@ -70,7 +70,7 @@ export interface Seat {
   pct: number | null
   /** Could still change: close, or counted with no count after preferences yet. The same set as ingest's seats_in_doubt. */
   inDoubt: boolean
-  /** VE-226 (finding 7): close on a real count (under IN_DOUBT_TCP_PCT after preferences) or withheld; what "N close" counts. */
+  /** VE-226 (finding 7), VE-352: close on a real count (under IN_DOUBT_TCP_PCT after preferences), withheld, or the VEC pair may be the wrong two; what "N close", the chip ("Close · X ahead") and the Close seats rail count. */
   close: boolean
   /** Counted, but no count after preferences yet: unknown rather than close. */
   noPrefs: boolean
@@ -225,7 +225,10 @@ export function seatFromHistory(
   }
   // VE-153: a declared seat is finished, whatever the turnout estimate says, so the band never claims votes to come once every seat is declared.
   if (declared) stillToCount = 0
-  const close = !declared && (withheld || outsideLeader || (r.tcp_pct_a !== null && r.tcp_pct_a < IN_DOUBT_TCP_PCT))
+  // VE-352: one rule for Close. A seat whose VEC pair may be the wrong two (pairDoubt, a leader inside the pair) is close too, so the
+  // chip ("Close · X ahead"), the header's "N close" and the Close seats rail always agree. A declared seat is the VEC's settled result.
+  const pairDoubtNow = outsideLeader || (!declared && isPairDoubt({ state: declared ? 'won' : 'leading', pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat))
+  const close = !declared && (withheld || pairDoubtNow || (r.tcp_pct_a !== null && r.tcp_pct_a < IN_DOUBT_TCP_PCT))
   const noPrefs = !declared && !withheld && r.tcp_pct_a === null && counted
   // A declared seat is Won; its party comes from the Elected flag or the 2CP fallback (ADR 0036).
   const state: SeatState = declared ? 'won' : leader === null ? 'none' : firm ? 'firm' : 'leading'
@@ -248,7 +251,7 @@ export function seatFromHistory(
     close,
     noPrefs,
     changing: leader !== null && blank.base !== null && leader !== blank.base,
-    pairDoubt: outsideLeader || (!declared && isPairDoubt({ state, pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)), // a declared seat is the VEC's settled result
+    pairDoubt: pairDoubtNow, // a declared seat is the VEC's settled result
     ...(outsideLeader ? { wrongPair: true, fpLeader: r.lead_party } : {}),
     fp,
   }
@@ -342,7 +345,7 @@ export function statsOf(seats: Map<number, Seat>): { inDoubt: number; close: num
 }
 
 export const FIRM_RULE =
-  "Certain means the lead is bigger than the votes still to come. Only the VEC declares a seat won."
+  "Gain or retain means the lead is bigger than the votes still to come. Only the VEC declares a seat won."
 
 /** Estimated formal votes still to count across the state; null until at least one seat has an estimate. */
 export function stillToCountTotal(seats: Map<number, Seat>): number | null {

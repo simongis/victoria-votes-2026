@@ -64,8 +64,9 @@ const Label = ({ x, y, children, anchor = 'middle', size = 11, bold }: { x: numb
 /**
  * Leader (VE-308, round 2 pick L2 "The full key"; VE-312: Labor, Liberal, Nationals and Greens always, then any other
  * party leading a seat), each at its three
- * strengths, so any seat's colour can be matched. The columns fill left to right once; then the declared tick and the
- * striped "no figures".
+ * strengths, so any seat's colour can be matched. The swatches are drawn at once, not faded in by column: a staggered fade
+ * (up to 1.4 s) left the Gain or retain column empty and later rows' Likely paler than Ahead in a screenshot taken as the
+ * sheet opened (VE-352). Only the "more sure" arrow draws in.
  */
 export function LeaderArt({ tally }: { tally?: Tally }) {
   const pal = usePalette()
@@ -76,20 +77,20 @@ export function LeaderArt({ tally }: { tally?: Tally }) {
   const arrowY = top + parties.length * ROW + 6
   const footY = arrowY + 30
   return (
-    <Art name="leader" height={footY + 10} title="Key: each leading party's colour at three strengths, early, likely and won. A tick marks a seat the VEC has declared. Striped seats have no figures yet.">
+    <Art name="leader" height={footY + 10} title="Each leading party's colour at three strengths: ahead, likely, gain or retain. A tick marks a seat the VEC has declared won. Striped: no figures yet.">
       {(id) => (
         <>
           <defs>
             <Stripes id={id('none')} ink={EMPTY_STRIPE} base={NO_FIGURES_FILL} w={1.5} />
           </defs>
-          {['Early', 'Likely', 'Won'].map((w, i) => (
+          {['Ahead', 'Likely', 'Gain or retain'].map((w, i) => (
             <text key={w} x={158 + i * 66} y={12} textAnchor="middle" fontSize={11} fill={SUBTLE}>{w}</text>
           ))}
           {parties.map((q, r) => (
             <g key={q} data-row={q}>
               <Label x={120} y={top + r * ROW + 11} anchor="end" size={11.5}>{PARTY_NAMES[q]}</Label>
               {steps.map((s) => (
-                <rect key={s} className="legend-art__cell" style={{ animationDelay: `${0.15 + s * 0.45 + r * 0.05}s` }} x={128 + s * 66} y={top + r * ROW} width={60} height={15} rx={3} fill={css(stepRgb(q, s, pal))} />
+                <rect key={s} x={128 + s * 66} y={top + r * ROW} width={60} height={15} rx={3} fill={css(stepRgb(q, s, pal))} />
               ))}
             </g>
           ))}
@@ -97,7 +98,7 @@ export function LeaderArt({ tally }: { tally?: Tally }) {
           <text x={223} y={arrowY + 14} textAnchor="middle" fontSize={10} fill={SUBTLE}>more sure</text>
           <polygon points={hexPoints(18, footY - 4, 8)} fill={css(stepRgb(parties[0] ?? 'ALP', 2, pal))} />
           <text x={18} y={footY} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff">{'✓'}</text>
-          <Label x={31} y={footY} anchor="start">Declared</Label>
+          <Label x={31} y={footY} anchor="start">Won</Label>
           <polygon points={hexPoints(128, footY - 4, 8)} fill={`url(#${id('none')})`} stroke={EDGE} strokeWidth={1} />
           <Label x={141} y={footY} anchor="start">No figures yet</Label>
         </>
@@ -184,7 +185,7 @@ export function ChangeSwatch({ state, w = 16, h = 12 }: { state: Exclude<ChangeS
 
 /** What each state means, one line each, under its name in the "i" (VE-326). */
 const CHANGE_LINES: Record<Exclude<ChangeState, 'none'>, string> = {
-  changed: 'A new party is Likely or has won',
+  changed: 'Includes likely gains; won when the VEC declares it.',
   ahead: 'A new party leads, not yet Likely',
   holding: 'The 2022 party still leads',
 }
@@ -197,7 +198,7 @@ export function GainsArt() {
   const pal = usePalette()
   const ROW = 34
   return (
-    <Art name="gains" extraClass="gains-diagram" height={CHANGE_KEY.length * ROW + 4} title="Solid with a dark outline: changed hands. Pale with a dashed outline: another party ahead, not settled. Grey: the 2022 party still leads.">
+    <Art name="gains" extraClass="gains-diagram" height={CHANGE_KEY.length * ROW + 4} title="Solid with a dark outline: changing hands, including likely gains. Pale with a dashed outline: another party ahead, not settled. Grey: the 2022 party still leads.">
       {() => (
         <>
           {CHANGE_KEY.map((k, i) => {

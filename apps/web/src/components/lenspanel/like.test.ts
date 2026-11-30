@@ -125,7 +125,7 @@ describe('voteLine', () => {
     expect(voteLine(s)).toBe('Labor 56% v Liberal 44%')
   })
   it('names the leader before a split exists', () => {
-    expect(voteLine(seat(1, 'a', { leader: 'GRN' }))).toBe('Greens leading')
+    expect(voteLine(seat(1, 'a', { leader: 'GRN' }))).toBe('Greens ahead')
   })
   it('before any count names the holder from the last election, in the words of the seat\'s own baseline', () => {
     expect(voteLine(seat(1, 'a', { base: 'LIB', baseNote: '2022' }))).toBe('Held by Liberal in 2022')
@@ -135,6 +135,6 @@ describe('voteLine', () => {
     expect(voteLine(seat(1, 'a', { base: null }))).toBe('No result yet')
   })
   it('when the second candidate is unknown shows the leader alone', () => {
-    expect(voteLine(seat(1, 'a', { leader: 'IND', tcp: { a: 'IND', b: null, pctA: 60 } }))).toBe('Independent leading')
+    expect(voteLine(seat(1, 'a', { leader: 'IND', tcp: { a: 'IND', b: null, pctA: 60 } }))).toBe('Independent ahead')
   })
 })

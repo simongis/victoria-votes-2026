@@ -4,6 +4,7 @@ import { lvcRead, swingShown } from './colour'
 import { changeWords, type ChangeWords } from './changeWords'
 import { seatLeadWords } from './pairNote'
 import type { Seat } from './seats'
+import { seatStatus, statusText } from './seatStatus'
 
 /** Simon's abbreviations for the card (29 Nov): LAB and ON read as words, where the VEC's ALP and ONP are codes. */
 export const SHORT: Record<PartyBucket, string> = { ALP: 'LAB', LIB: 'LIB', NAT: 'NAT', GRN: 'GRN', ONP: 'ON', IND: 'IND', OTH: 'OTH' }
@@ -20,7 +21,7 @@ export interface SeatCardText {
   name: string
   /** "69.5% counted", or null before any count. */
   counted: string | null
-  /** The status chip, in the party's colour (null party: a neutral chip, for "In doubt"); null when no one leads yet. */
+  /** The status chip, in the party's colour (null party: a neutral chip, for "In doubt" only); null when no one leads yet. */
   chip: { party: PartyBucket | null; text: string } | null
   /** The top three first-preference parties. */
   fp: SeatCardBar[]
@@ -54,14 +55,11 @@ const pc = (n: number): string => `${n.toFixed(1)}%`
  */
 export function seatChip(s: Seat): { party: PartyBucket | null; text: string } {
   // ADR 0042 (VE-351): no party leads a wrong-pair seat; the words beside the chip name the first-preference leader.
-  if (s.wrongPair && !s.leader) return { party: null, text: 'In doubt' }
-  const p = s.leader!
-  const name = SHORT[p]
-  const gain = s.base !== null && s.base !== p
-  if (s.state === 'won') return { party: p, text: gain ? `${name} gain (won)` : `${name} won` }
-  if (s.close || s.pairDoubt) return { party: null, text: 'In doubt' }
-  if ((s.state === 'firm' || s.likely) && s.base !== null) return { party: p, text: gain ? `${name} gain` : `${name} retain` }
-  return { party: p, text: `${name} ahead` }
+  const st = seatStatus(s)
+  if (st.party === null) return { party: null, text: statusText(st, (p) => SHORT[p]) }
+  // VE-352: a close seat keeps its party colour and says "Close · ON ahead"; "In doubt" is only for a seat with no leader.
+  if (st.kind === 'won' && s.base !== null && s.base !== st.party) return { party: st.party, text: `${SHORT[st.party]} gain (won)` }
+  return { party: st.party, text: statusText(st, (p) => SHORT[p]) }
 }
 
 /**

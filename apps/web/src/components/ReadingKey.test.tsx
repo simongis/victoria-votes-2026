@@ -70,7 +70,7 @@ describe('ReadingKey', () => {
   it('explains each mark once: the tick, the outline, the top bar, Night and no result (VE-75b)', () => {
     const text = open().textContent ?? ''
     expect(text).not.toContain('A ring round a seat')
-    expect(text).toContain('Declared by the VEC')
+    expect(text).toContain('declared by the VEC')
     expect(text).toContain('An outline marks the seats picked in the tally')
     expect(text).toContain('The top bar is the key')
     expect(text).toContain('Night')
@@ -81,7 +81,7 @@ describe('ReadingKey', () => {
   })
   it('says the colour rule once, with no Final bracket in the night sentence (VE-127, VE-170)', () => {
     const text = open(null, false, <ColourInfo colour="leader" placesOn={false} />).textContent ?? ''
-    expect(text.match(/solid once certain or won/g)).toHaveLength(1)
+    expect(text.match(/solid once gain or retain or won/g)).toHaveLength(1)
     expect(text).not.toContain('Seats take')
     expect(text).not.toContain('plain colours')
   })
@@ -113,7 +113,7 @@ describe('ReadingKey', () => {
     expect(open().querySelector('[data-testid=legend-art-race]')).not.toBeNull()
   })
   it('drops the tick line at Final, when no tick is drawn (VE-166)', () => {
-    expect(open(null, true).textContent).not.toContain('Declared by the VEC')
+    expect(open(null, true).textContent).not.toContain('declared by the VEC')
   })
   it('at Final reads finished: no leading-colour line, no "No figures yet", no Close sentence (VE-167)', () => {
     const el = open(null, true)
