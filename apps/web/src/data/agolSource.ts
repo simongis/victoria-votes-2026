@@ -11,6 +11,7 @@ import {
   type DistrictStatic,
   type StatusAttributes,
 } from '@vic26/schema'
+import { coerceBooleans } from './agolBooleans'
 import { createAgolBoothSource, timestampLiteral } from './boothSource'
 import { parsePointer, pointerIsStale } from './latestPointer'
 import { fetchJsonOverHttp, type FetchJson } from './replaySource'
@@ -56,7 +57,7 @@ export function createAgolSource({
   const query = (layer: number, params: Record<string, string>) =>
     `${url}/${layer}/query?${new URLSearchParams({ where: '1=1', outFields: '*', ...params })}`
 
-  async function rows<A>(layer: number, params: Record<string, string>): Promise<A[]> {
+  async function rows<A extends object>(layer: number, params: Record<string, string>): Promise<A[]> {
     const out: A[] = []
     // Step by the rows the server actually sent: the live view caps a page at 1000 (maxRecordCount), so stepping by PAGE
     // skipped rows 1000-1999 and froze the timeline at the 6:55 pm file on election night (VE-316).
@@ -66,7 +67,7 @@ export function createAgolSource({
       )
       if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
       const got = res.features ?? []
-      out.push(...got.map((f) => f.attributes))
+      out.push(...got.map((f) => coerceBooleans(layer, f.attributes)))
       if (!res.exceededTransferLimit || got.length === 0) return out
       offset += got.length
     }
@@ -110,7 +111,7 @@ export function createAgolSource({
         query(layer, { f: 'json', returnGeometry: 'false', resultOffset: String(offset), resultRecordCount: String(PAGE), ...params }),
       )
       if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
-      return { got: (res.features ?? []).map((f) => f.attributes), more: res.exceededTransferLimit === true }
+      return { got: (res.features ?? []).map((f) => coerceBooleans(layer, f.attributes)), more: res.exceededTransferLimit === true }
     }
     const first = await page(0)
     const out = [...first.got]
@@ -140,9 +141,10 @@ export function createAgolSource({
     return out
   }
 
-  const geojson = async <P,>(layer: number): Promise<GeoCollection<P>> => {
+  const geojson = async <P extends object,>(layer: number): Promise<GeoCollection<P>> => {
     const res = await fetchJson<GeoCollection<P> & { error?: { message: string } }>(query(layer, { f: 'geojson', outSR: '4326' }))
     if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
+    for (const f of res.features ?? []) if (f.properties) f.properties = coerceBooleans(layer, f.properties)
     return res
   }
 

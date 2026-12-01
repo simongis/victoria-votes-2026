@@ -5,6 +5,7 @@
  * dots and the Other votes view do not care which source they have. Read-only, and lazy: nothing is requested until a
  * view asks (ADR 0020).
  */
+import { coerceBooleans } from './agolBooleans'
 import { LAYERS, PARTY_BUCKETS } from '@vic26/schema'
 import type { FetchJson } from './replaySource'
 
@@ -104,14 +105,14 @@ export function createAgolBoothSource({ url, fetchJson, confirmedAt, timeoutMs =
     return Promise.race([fetchJson<T>(q), deadline]).finally(() => clearTimeout(timer))
   }
 
-  async function pages<A>(layer: number, params: Record<string, string>): Promise<EsriFeature<A>[]> {
+  async function pages<A extends object>(layer: number, params: Record<string, string>): Promise<EsriFeature<A>[]> {
     const out: EsriFeature<A>[] = []
     // Step by the rows the server actually sent (the live view caps a page at 1000), never by PAGE (VE-316).
     for (let offset = 0; ; ) {
       const res = await get<QueryJson<EsriFeature<A>>>(layer, { ...params, resultOffset: String(offset), resultRecordCount: String(PAGE) })
       if (res.error) throw new Error(`layer ${layer}: ${res.error.message}`)
       const got = res.features ?? []
-      out.push(...got)
+      out.push(...got.map((f) => (f.attributes ? { ...f, attributes: coerceBooleans(layer, f.attributes) } : f)))
       if (!res.exceededTransferLimit || got.length === 0) return out
       offset += got.length
     }
