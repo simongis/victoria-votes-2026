@@ -156,7 +156,10 @@ describe('latest figures before history (VE-340)', () => {
     expect(t.ticks).toEqual([{ snapshotId: 's2', snapshotAt: T0 + 2 * MIN, countedPct: 3, synthetic: false }])
     expect(t.rows[0]).toHaveLength(SEATS)
     expect(t.rows[0]![0]!.snapshot_at).toBe(T0 + 2 * MIN)
-    expect(historyReads(agol.seen)).toHaveLength(0)
+    // VE-358: a view whose history serves tcp_total gives the newest tick its 2CP votes from that one snapshot's rows
+    // (one seat each), never the night's whole history.
+    const reads = historyReads(agol.seen)
+    expect(reads.map((u) => [u.searchParams.get('where'), u.searchParams.get('outFields')])).toEqual([["snapshot_id='s2'", 'district_id,tcp_total,snapshot_id']])
   })
 
   it('gives nothing when the districts layer is not yet on the status row snapshot', async () => {

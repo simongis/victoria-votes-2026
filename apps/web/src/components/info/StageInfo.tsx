@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { InfoButton } from '../InfoButton'
 import { nightWords } from '../../derive/nightWords'
 import { usePhoneBits } from '../../state/phoneBits'
-import { MEDIA_CALLS_NOTE } from '../../footer'
+import { EARLY_COUNT_NOTE, MEDIA_CALLS_NOTE } from '../../footer'
 
 /**
  * VE-308 (Simon, round 2 pick B4): the map key button's face, the same in every view: Carbon's Information outline (a thin
@@ -57,6 +57,7 @@ export function MapInfo({ colourInfo, final, marksDrawn, dataLabel, sourceNote, 
       <div className="key__colour" data-testid="colour-info">{colourInfo}</div>
       {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones take weeks.</p>}
       {!final && <p data-testid="info-media-calls">{MEDIA_CALLS_NOTE}</p>}
+      {!final && <p data-testid="info-early-count">{EARLY_COUNT_NOTE}</p>}
       {!final && !marksDrawn && (
         <ul className="key">
           <li><span className="key__tick" aria-hidden>&#10003;</span> Won (declared by the VEC)</li>

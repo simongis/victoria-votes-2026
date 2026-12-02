@@ -52,6 +52,11 @@ describe('likePlacesHeadline: some counted', () => {
     const one = map(mk(1, 'Ripon', null, 'ALP'), mk(2, 'A', 'IND', 'LIB'), ...[3, 4, 5, 6].map((i) => mk(i, `P${i}`, 'ALP', 'ALP')))
     expect(likePlacesHeadline(1, FIVE, one, false).headline).toBe('Labor lead in 4 of the 5 seats most like Ripon. One would change hands.')
   })
+  it('an early-count seat says ahead on first preferences, so its share is labelled', () => {
+    const s = { ...mk(2, 'A', 'ALP', 'ALP', 'leading', null), earlyCount: true, fp: [{ party: 'ALP', votes: 10, pct: 36 }] } as unknown as Seat
+    expect(likePlaceRow(s).line).toBe('Labor ahead on first preferences, 36%')
+  })
+
   it('all five leading drops the not counted note', () => {
     const seats = map(mk(1, 'Ripon', 'ALP', 'ALP'), ...FIVE.map((i) => mk(i, `P${i}`, 'LIB', 'LIB')))
     expect(likePlacesHeadline(1, FIVE, seats, false).headline).toBe('The Liberals lead in 5 of the 5 seats most like Ripon.')

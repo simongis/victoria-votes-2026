@@ -5,7 +5,7 @@ import { DOUBT, focusDetail, focusName, focusSummary, parseFocus, type Focus, ty
 import { OTHERS_KEY, contenderName, raceChips, raceHeadline, raceLanes, raceStatus, type Contender } from '../derive/tallyKey'
 import { noPreferencesYet } from '../derive/closest'
 import { HEADLINE_MIN_PCT, declaredOf, headlineParts, headlineText, legibleOn, shortHeadlineParts } from '../derive/headline'
-import { DECLARED_NOTICE, MEDIA_CALLS_NOTE, PROVISIONAL_NOTICE } from '../footer'
+import { DECLARED_NOTICE, EARLY_COUNT_NOTE, MEDIA_CALLS_NOTE, PROVISIONAL_NOTICE } from '../footer'
 import { PARTY_NAMES } from '../parties'
 import { nightWords } from '../derive/nightWords'
 import { css, usePalette } from '../theme/theme'
@@ -225,6 +225,7 @@ export function ReadingKey({ sourceNote, className, colourInfo, final, dataLabel
       {/* VE-221 (B3): the one line on when seats settle; at Final there is nothing left to settle. */}
       {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones take weeks.</p>}
       {!final && <p data-testid="info-media-calls">{MEDIA_CALLS_NOTE}</p>}
+      {!final && <p data-testid="info-early-count">{EARLY_COUNT_NOTE}</p>}
       {/* VE-170: the colour rule is said once, in colourInfo above; the tick key below is all this adds. */}
       {!final && !marksDrawn && (
         <ul className="key">

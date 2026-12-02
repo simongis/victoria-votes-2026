@@ -35,7 +35,7 @@ export interface LikeHeadline {
   picked: string | null
 }
 
-const stateWord = (s: Seat): string => (s.state === 'won' ? 'won' : 'leading')
+const stateWord = (s: Seat): string => (s.state === 'won' ? 'won' : s.earlyCount ? 'ahead on first preferences' : 'leading')
 
 /**
  * The headline for the five seats most like `pickedId`. `final` is every seat declared (the app's isFinal).

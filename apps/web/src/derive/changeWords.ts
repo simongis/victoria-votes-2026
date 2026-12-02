@@ -30,6 +30,8 @@ export function changeState(s: Seat | undefined): ChangeState {
   if (!s?.leader) return 'none'
   // Simon, 1 Dec: likely, firm and won non-holder seats all count, exactly gainShown (ADR 0033), so the key, the rail chip and the gains cards agree.
   if (gainShown(s)) return 'changed'
+  // ADR 0043: an early 2CP count never changes hands, but a first-preference leader who is not the holder is still "ahead, not settled".
+  if (s.earlyCount && s.base !== null && s.leader !== s.base) return 'ahead'
   return s.changing ? 'ahead' : 'holding'
 }
 

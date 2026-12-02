@@ -15,6 +15,8 @@ export interface SeatNow {
   name: string
   /** The seat's final two; party A is the seat's leader. The booths layer's pair follows it. */
   tcp: { a: PartyBucket; b: PartyBucket | null; pctA: number } | null
+  /** ADR 0043: an early-count seat has no tcp, but its booths still read their own figures on the VEC's pair. */
+  earlyPair?: { a: PartyBucket; b: PartyBucket }
   /** First preferences by party, formal votes. */
   fp: readonly { party: PartyBucket; votes: number; pct: number }[]
 }
@@ -109,6 +111,9 @@ const swingOf = (i: PlaceInput, pair: TwoCp): Swing => {
 export function placePanel(i: PlaceInput): PlacePanel {
   const { seat, at } = i
   const pair = seat.tcp && seat.tcp.b ? { a: seat.tcp.a, b: seat.tcp.b, pctA: seat.tcp.pctA } : null
+  // ADR 0043: an early-count seat hides the VEC's seat-wide 2CP, but a booth's own final-two figures are still its real count,
+  // so the booth keeps the pair's identity (no seat share to compare against).
+  const names = pair ?? seat.earlyPair ?? null
   const mine = boothAt(i.rows as BoothRow[] | undefined, at)
   const firstAts = [i.rows?.[0]?.at, ...i.mates.map((m) => m.rows?.[0]?.at)].filter((t): t is number => t !== undefined && t <= at)
   const firstSeatAt = firstAts.length ? Math.min(...firstAts) : null
@@ -127,8 +132,8 @@ export function placePanel(i: PlaceInput): PlacePanel {
   if (!mine || formal <= 0) return empty
 
   const total = mine.total ?? formal
-  const here = pair ? shareOfA(mine, pair.a, pair.b) : null
-  const twoCp: TwoCp | null = pair && here !== null ? { ...pair, pctA: here } : null
+  const here = names ? shareOfA(mine, names.a, names.b) : null
+  const twoCp: TwoCp | null = names && here !== null ? { a: names.a, b: names.b, pctA: here } : null
   const fp = PARTY_BUCKETS.map((party) => ({ party, votes: mine.fp[party], pct: (100 * mine.fp[party]) / formal }))
     .filter((f) => f.votes > 0)
     .sort((x, y) => y.votes - x.votes)
@@ -143,21 +148,21 @@ export function placePanel(i: PlaceInput): PlacePanel {
     fp,
     series: i.ticks.filter((t) => t <= at).map((t) => boothAt(i.rows as BoothRow[], t)?.total ?? 0),
   }
-  if (!twoCp || !pair) return out
+  if (!twoCp || !names) return out
   out.twoCp = twoCp
   if (out.tooFew) return out
   out.swing = swingOf(i, twoCp)
-  out.vsSeat = { party: pair.a, here: twoCp.pctA, seat: pair.pctA, points: round2(twoCp.pctA - pair.pctA) }
+  if (pair) out.vsSeat = { party: pair.a, here: twoCp.pctA, seat: pair.pctA, points: round2(twoCp.pctA - pair.pctA) }
 
   // Rank and strip: the seat's places that have a result on the seat pair at this time, this one included.
   const dots: { id: number; pct: number; formal: number; here: boolean }[] = [{ id: i.place.id, pct: twoCp.pctA, formal, here: true }]
   for (const m of i.mates) {
     const r = boothAt(m.rows as BoothRow[] | undefined, at)
-    const s = r ? shareOfA(r, pair.a, pair.b) : null
+    const s = r ? shareOfA(r, names.a, names.b) : null
     if (r && s !== null && formalOf(r.fp) >= MIN_COMPARE_FORMAL) dots.push({ id: m.place.id, pct: s, formal: formalOf(r.fp), here: false })
   }
   // Places under the minimum stay out of the rank and the strip. Under three places a rank and a strip say nothing a bar does not.
-  if (dots.length >= 3) out.rank = { party: pair.a, rank: 1 + dots.filter((d) => d.pct > twoCp.pctA).length, of: dots.length, dots }
+  if (dots.length >= 3) out.rank = { party: names.a, rank: 1 + dots.filter((d) => d.pct > twoCp.pctA).length, of: dots.length, dots }
 
   out.share = shareOf(i, formal, mine)
   return out

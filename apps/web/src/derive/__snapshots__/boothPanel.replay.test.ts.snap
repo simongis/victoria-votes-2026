@@ -158,7 +158,7 @@ exports[`booth panel across the 2022 replay > pins the named places at each poin
       "ALP",
       79.03,
     ],
-    "pts": 0,
+    "pts": null,
     "rank": null,
     "series": 7,
     "state": "counted",

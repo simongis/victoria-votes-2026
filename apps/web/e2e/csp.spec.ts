@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 //   E2E_BASE_URL=http://127.0.0.1:5184 E2E_PREVIEW_URL=http://127.0.0.1:5184/victoria-votes-2026/ npx playwright test csp.spec.ts
 // On Windows Git Bash, prefix commands with MSYS_NO_PATHCONV=1 or BASE_PATH is rewritten to a Git path.
 //
-// With data (VE-164): the rig serves the replay over self-signed https under .../vic26election_live_view/FeatureServer
+// With data (VE-164): the rig serves the replay over self-signed https under .../vic26election_live_view_v2/FeatureServer
 // (docs/rehearsal.md, "The production build on the rig"). Build with that URL as VITE_AGOL_VIEW_URL, then set
 // E2E_EXPECT_DATA=1 so the spec also insists the page really drew seats and shows the replay marker (hard rule 2).
 // Without data the page is empty and these checks would pass for nothing, hence the flag.

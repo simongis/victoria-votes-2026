@@ -6,20 +6,20 @@ const url = (name: string) => `https://services1.arcgis.com/ORG/arcgis/rest/serv
 // ADR 0030: a public (BASE_PATH) build reads the live view and nothing else, so trial and replay data cannot be shown as real.
 describe('checkProductionView', () => {
   it('names the live view', () => {
-    expect(LIVE_VIEW_NAME).toBe('vic26election_live_view')
+    expect(LIVE_VIEW_NAME).toBe('vic26election_live_view_v2')
   })
 
   it('accepts the live view, with or without a trailing slash', () => {
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view') })).toEqual([])
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view') + '/' })).toEqual([])
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view_v2') })).toEqual([])
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view_v2') + '/' })).toEqual([])
   })
 
   it('accepts the live view whichever organisation hosts it (its URL is not known until it exists)', () => {
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'https://services-ap1.arcgis.com/OTHER/arcgis/rest/services/vic26election_live_view/FeatureServer' })).toEqual([])
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'https://services-ap1.arcgis.com/OTHER/arcgis/rest/services/vic26election_live_view_v2/FeatureServer' })).toEqual([])
   })
 
   it('refuses a build with no view URL: the dev view is no longer a default for a public build', () => {
-    expect(checkProductionView({})).toEqual([expect.stringMatching(/VITE_AGOL_VIEW_URL must be set.*vic26election_live_view/)])
+    expect(checkProductionView({})).toEqual([expect.stringMatching(/VITE_AGOL_VIEW_URL must be set.*vic26election_live_view_v2/)])
     expect(checkProductionView({ VITE_AGOL_VIEW_URL: '  ' })).toHaveLength(1)
   })
 
@@ -28,20 +28,26 @@ describe('checkProductionView', () => {
     expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_dev') })).toEqual([expect.stringMatching(/dev/)])
   })
 
+  // VE-358: the first live view serves no district_history.tcp_total, so past ticks lose the early-count rule (ADR 0043)
+  // and a seat's colour jumps at "now". Only v2 is accepted.
+  it('refuses the first live view, which lacks tcp_total on history', () => {
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view') })).toEqual([expect.stringMatching(/vic26election_live_view_v2/)])
+  })
+
   it('refuses the live source service (writable) and look-alike names', () => {
     expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live') })).toHaveLength(1)
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view_copy') })).toHaveLength(1)
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'https://evil.example/vic26election_live_view/FeatureServer' })).toHaveLength(1)
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'http://services1.arcgis.com/O/arcgis/rest/services/vic26election_live_view/FeatureServer' })).toHaveLength(1)
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_live_view_v2_copy') })).toHaveLength(1)
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'https://evil.example/vic26election_live_view_v2/FeatureServer' })).toHaveLength(1)
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'http://services1.arcgis.com/O/arcgis/rest/services/vic26election_live_view_v2/FeatureServer' })).toHaveLength(1)
     expect(checkProductionView({ VITE_AGOL_VIEW_URL: 'not a url' })).toHaveLength(1)
   })
 
   it('refuses a name only present in the query string or a different path position', () => {
-    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_view') + '?x=vic26election_live_view' })).toHaveLength(1)
+    expect(checkProductionView({ VITE_AGOL_VIEW_URL: url('vic26election_view') + '?x=vic26election_live_view_v2' })).toHaveLength(1)
   })
 
   it('still requires the agol source', () => {
-    const ok = { VITE_AGOL_VIEW_URL: url('vic26election_live_view') }
+    const ok = { VITE_AGOL_VIEW_URL: url('vic26election_live_view_v2') }
     expect(checkProductionView({ ...ok, VITE_RESULTS_SOURCE: 'agol' })).toEqual([])
     expect(checkProductionView({ ...ok, VITE_RESULTS_SOURCE: 'replay' })).toEqual([expect.stringMatching(/agol only/)])
   })
@@ -49,7 +55,7 @@ describe('checkProductionView', () => {
 
 // VE-188: the optional static pointer is fetched by every visitor, so a public build only accepts the project's own storage.
 describe('checkProductionView, VITE_LATEST_URL', () => {
-  const base = { VITE_AGOL_VIEW_URL: url('vic26election_live_view') }
+  const base = { VITE_AGOL_VIEW_URL: url('vic26election_live_view_v2') }
   const latest = (u: string, extra: Record<string, string> = {}) => checkProductionView({ ...base, VITE_LATEST_URL: u, ...extra })
 
   it('accepts unset or empty (the app then polls the status row alone)', () => {
@@ -82,7 +88,7 @@ describe('checkProductionView, VITE_LATEST_URL', () => {
 
 // VE-188: the public build shows live data only; the rehearsal rig (production build, loopback stand-in view) must keep drawing marked replay data.
 describe('isPublicBuild', () => {
-  const view = (host: string) => `https://${host}/arcgis/rest/services/vic26election_live_view/FeatureServer`
+  const view = (host: string) => `https://${host}/arcgis/rest/services/vic26election_live_view_v2/FeatureServer`
   it('is never true on the dev server', () => {
     expect(isPublicBuild(true, view('services1.arcgis.com'))).toBe(false)
   })

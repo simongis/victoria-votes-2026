@@ -5,6 +5,8 @@ import type { Seat } from '../derive/seats'
 import { DOUBT, focusName, type Focus } from '../derive/focus'
 import { filterRows, latestFirst, listRow, railCounts, resultWords, sortRows, type ListRow, type RailFilter, type SortDir, type SortKey } from '../derive/list'
 import { barScale, barWidths, doubtWords } from '../derive/doubt'
+import { earlyCountLine } from '../derive/earlyCount'
+import { PARTY_NAMES } from '../parties'
 import { noPreferencesYet } from '../derive/closest'
 import { sparkPath } from '../derive/pulse'
 import { css, usePalette } from '../theme/theme'
@@ -350,9 +352,9 @@ export function SeatsRail({ seats, statics, selected, focus, onFocus, onSelect, 
 }
 
 /** The In doubt row's two bars: the lead in the leader's colour, the votes left in grey, a tick where they would be level. */
-function DoubtBars({ lead, left, scale, colour, withheld }: { lead: number | null; left: number | null; scale: number; colour: string; withheld: boolean }) {
+function DoubtBars({ lead, left, scale, colour, withheld, early = null }: { lead: number | null; left: number | null; scale: number; colour: string; withheld: boolean; /** ADR 0043: the early-count words for an early seat, in place of "No preference count yet". */ early?: string | null }) {
   const w = barWidths(lead, left, scale)
-  if (!w) return <span className="dbars dbars--none" data-testid="doubt-bars" aria-hidden>{withheld ? 'VEC still working out the final two' : 'No preference count yet'}</span>
+  if (!w) return <span className="dbars dbars--none" data-testid="doubt-bars" aria-hidden>{early ?? (withheld ? 'VEC still working out the final two' : 'No preference count yet')}</span>
   return (
     <span className="dbars" data-testid="doubt-bars" aria-hidden title={doubtWords(lead, left)}>
       <span className="dbars__lead" data-w={w.lead.toFixed(2)} style={{ width: `max(3px, ${w.lead}%)`, background: colour }} />
@@ -384,9 +386,9 @@ function Row({ r, selected, mark, line, series, total, scale, final, onSelect }:
           <span className="rail__name">{r.name}</span>
           {won && <span className={`rail__won${change?.declared && !fx.reduced ? ' rail__won--new' : ''}`} aria-hidden>Won</span>}
           <span className="sr-only">{r.leader ? `, ${words ?? r.status}` : r.seat.wrongPair ? ', in doubt, the VEC is counting a different pair' : ', no figures yet'}</span>
-          {scale !== null && <span className="sr-only">. {doubtWords(r.seat.marginVotes, r.seat.stillToCount)}</span>}
+          {scale !== null && <span className="sr-only">. {r.seat.earlyCount && r.seat.leader ? earlyCountLine(PARTY_NAMES[r.seat.leader]) : doubtWords(r.seat.marginVotes, r.seat.stillToCount)}</span>}
         </button>
-        {scale !== null && <DoubtBars lead={r.seat.marginVotes} left={r.seat.stillToCount} scale={scale} colour={line} withheld={r.seat.tcpWithheld} />}
+        {scale !== null && <DoubtBars lead={r.seat.marginVotes} left={r.seat.stillToCount} scale={scale} colour={line} withheld={r.seat.tcpWithheld} early={r.seat.earlyCount && r.seat.leader ? earlyCountLine(PARTY_NAMES[r.seat.leader]) : null} />}
       </th>
       <td className="is-spark">
         <Spark series={series} total={total} colour={line} />

@@ -13,6 +13,7 @@ import { PARTY_NAMES } from '../parties'
 import { css, usePalette } from '../theme/theme'
 import { getMotion } from '../state/motion'
 import { leaderCss, partyCss } from '../views/encoding'
+import { earlyCountLine } from '../derive/earlyCount'
 import { pairDoubtLine, pairDoubtNote, seatLeadWords, type PairDoubt } from '../derive/pairNote'
 import { midlineInk } from '../derive/midline'
 import { InfoButton } from './InfoButton'
@@ -408,6 +409,8 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         </p>
         {/* VE-348: said at rest, right under the head, so the bar below reads as the VEC's count and not as the race. */}
         {leadWords && doubt && <p className="panel__pairline" data-testid="panel-pair-line">{pairDoubtLine(doubt)}</p>}
+        {/* ADR 0043 (VE-354): the VEC's 2CP is too early to read; say who leads on first preferences, in the same words as the card. */}
+        {s.earlyCount && s.leader && <p className="panel__pairline" data-testid="panel-early-line">{earlyCountLine(PARTY_NAMES[s.leader])}</p>}
         {colour === 'gains' && s.leader && <ChangeLine change={changeWords(s)} />}
       </div>
       {note && <p className="panel__note" data-testid="panel-replay-note">{note}</p>}
@@ -415,7 +418,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         <p className="panel__note" data-testid="panel-tcp">{WITHHELD_LINE}</p>
       ) : s.tcp ? (
         <TwoCandidate seat={s} candidates={candidates} early={leadWords !== null} />
-      ) : s.leader ? (
+      ) : s.earlyCount ? null : s.leader ? (
         <p className="panel__note" data-testid="panel-tcp">Two-candidate count not in yet</p>
       ) : null}
       <MoreAboutCount seat={s} district={district} candidates={fpCands} turnout={turnout} />

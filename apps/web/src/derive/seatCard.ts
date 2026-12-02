@@ -2,6 +2,7 @@ import type { DistrictStatic, PartyBucket } from '@vic26/schema'
 import type { Colour } from '../state/view'
 import { lvcRead, swingShown } from './colour'
 import { changeWords, type ChangeWords } from './changeWords'
+import { earlyCountLine } from './earlyCount'
 import { seatLeadWords } from './pairNote'
 import type { Seat } from './seats'
 import { seatStatus, statusText } from './seatStatus'
@@ -76,7 +77,8 @@ export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined
   const tcp = t && t.b && !s.tcpWithheld ? { a: t.a, b: t.b, aName: SHORT[t.a], bName: SHORT[t.b], pctA: t.pctA, aText: pc(t.pctA), bText: pc(100 - t.pctA) } : null
   // The same test the panel uses, so card and panel agree (VE-325). The leader is the outsider in this case (ADR 0041).
   const leadWords = seatLeadWords(s)
-  const fpLead = leadWords && shown ? `${SHORT[shown]} ${leadWords}` : null
+  // ADR 0043: an early 2CP count names the first-preference leader the same way (the panel says it too).
+  const fpLead = s.earlyCount && shown ? earlyCountLine(SHORT[shown]) : leadWords && shown ? `${SHORT[shown]} ${leadWords}` : null
   const tcpLabel = fpLead && tcp ? "VEC's early count" : null
   let lens: string | null = null
   if (colour === 'trust') {

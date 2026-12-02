@@ -5,7 +5,8 @@
 # Repository variables (Settings > Secrets and variables > Actions > Variables), all public values:
 #   VITE_LATEST_URL  optional, the static latest.json pointer (ADR 0016); empty means the app polls the AGOL status row alone
 #   VITE_AGOL_VIEW_URL  required, the LIVE public view's FeatureServer URL (ADR 0030). The build refuses (BASE_PATH set) if it is
-#                       missing or names anything but vic26election_live_view, the dev view and dev service included.
+#                       missing or names anything but vic26election_live_view_v2 (VE-358; the first live view, without
+#                       district_history.tcp_total, is refused too), the dev view and dev service included.
 #   VITE_FORECAST_URL  optional, an https forecast site the Explore sheet links to; empty hides the Polling model card (VE-200)
 #   VITE_CF_BEACON_TOKEN  optional, the Cloudflare Web Analytics site token (public, 32 lowercase hex, VE-187); empty means no analytics.
 #                       A value that is not 32 lowercase hex fails the public build.

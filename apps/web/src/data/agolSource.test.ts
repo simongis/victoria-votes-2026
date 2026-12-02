@@ -313,7 +313,7 @@ describe('AGOL source with the latest.json pointer (ADR 0016)', () => {
 describe('the not-live marker follows the data row, on either view', () => {
   const VIEWS = {
     'dev view': 'https://example.test/arcgis/rest/services/vic26election_view/FeatureServer',
-    'live view': 'https://example.test/arcgis/rest/services/vic26election_live_view/FeatureServer',
+    'live view': 'https://example.test/arcgis/rest/services/vic26election_live_view_v2/FeatureServer',
   }
   async function labelFor(viewUrl: string, dataMode: string | null) {
     const fetchJson = async <T,>(): Promise<T> =>

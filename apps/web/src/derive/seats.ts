@@ -15,6 +15,7 @@ import { votesRounded } from './panel'
 import { enrolmentOf } from './enrolment'
 import { pairInDoubt } from './colour'
 import { isPairDoubt } from './pairNote'
+import { EARLY_2CP_SHARE, tcpCoverage } from './earlyCount'
 
 export const SEATS = 88
 export const MAJORITY = 45
@@ -84,6 +85,14 @@ export interface Seat {
   wrongPair?: boolean
   /** The first-preference leader of a wrongPair seat, kept only for the panel and hover card words ("leads on first preferences"). */
   fpLeader?: PartyBucket | null
+  /**
+   * ADR 0043 (VE-354): the VEC's 2CP covers under 25% of the formal votes, so it is an early count. The seat is Close, led by the
+   * first-preference leader, with `tcp` withheld from the app (no swing, no 2CP margin) and not changing hands. Optional so
+   * older fixtures stay valid.
+   */
+  earlyCount?: boolean
+  /** The VEC's pair in an early-count seat, names only (its share is withheld). Booth places still use it to read their own final-two figures. */
+  earlyPair?: { a: PartyBucket; b: PartyBucket }
   base: PartyBucket | null
   baseNote: string
   /** First preferences by party bucket, largest first; parties with no votes left out. */
@@ -209,6 +218,24 @@ export function seatFromHistory(
   const fp = fpShares(r)
   // ADR 0041: the counted pair leaves out the first-preference leader, so nothing measured on the pair settles the seat.
   const outsideLeader = !declared && (pairExcludesFpLeader(r) || pairWithheld(r))
+  // ADR 0043: a 2CP from under a quarter of the formal votes is an early count. ADR 0041 and 0042 seats (wrong pair, withheld) and
+  // declared seats keep their own rules; an unknown coverage (null tcp_total) keeps the rules below as they were.
+  const coverage = tcpCoverage(r.tcp_total, fp.reduce((n, f) => n + f.votes, 0))
+  if (!declared && !outsideLeader && tcp !== null && r.lead_party !== null && coverage !== null && coverage < EARLY_2CP_SHARE) {
+    return {
+      ...blank,
+      leader: r.lead_party,
+      state: 'leading',
+      stillToCount,
+      pct: r.pct_counted,
+      // Close, so in doubt like any close seat; never changing hands, and with no 2CP in the Seat there is no swing or 2CP margin.
+      inDoubt: true,
+      close: true,
+      earlyCount: true,
+      ...(tcp.b ? { earlyPair: { a: tcp.a, b: tcp.b } } : {}),
+      fp,
+    }
+  }
   const pairDoubt = outsideLeader || pairInDoubt({ pct: r.pct_counted, tcp, tcpWithheld: withheld, fp } as Seat)
   let firm = false
   if (tcp && counted && enrolment && !outsideLeader) {

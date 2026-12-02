@@ -16,6 +16,7 @@ import { createAgolBoothSource, timestampLiteral } from './boothSource'
 import { parsePointer, pointerIsStale } from './latestPointer'
 import { fetchJsonOverHttp, type FetchJson } from './replaySource'
 import { enrolmentByDistrict, statewidePct } from '../derive/enrolment'
+import { tcpTotalsOf, withTcpTotals } from '../derive/earlyCount'
 import { withDistrictWinners } from '../derive/winners'
 import type { ResultsSource } from './source'
 import type { GeoCollection, SeatHexStatic, Statics, Tick, Timeline } from './types'
@@ -75,8 +76,9 @@ export function createAgolSource({
 
   /**
    * The schema's history fields that this view's layer actually has, read once from the layer's description. AGOL
-   * rejects a whole query for one unknown outField, and the live view's history has no elected_party or tcp_total
-   * (ADR 0036). Asked alongside the count, so it costs no extra round trip. If the description cannot be read, '*'.
+   * rejects a whole query for one unknown outField. The first live view's history has no elected_party or tcp_total
+   * (ADR 0036); vic26election_live_view_v2 adds tcp_total (VE-358). Asked alongside the count, so it costs no extra round
+   * trip. If the description cannot be read, '*'.
    */
   let historyFieldsP: Promise<string> | null = null
   function historyFields(): Promise<string> {
@@ -92,6 +94,9 @@ export function createAgolSource({
       })
     return historyFieldsP
   }
+
+  /** Whether this view's history serves tcp_total (VE-358). Unknown ('*', the description unread) counts as no. */
+  const historyServesTcp = (): Promise<boolean> => historyFields().then((f) => f.split(',').includes('tcp_total'))
 
   /**
    * VE-340: the night's history is thousands of rows, and reading the 1000-row pages one after another took about 19 round
@@ -139,6 +144,44 @@ export function createAgolSource({
       }
     }
     return out
+  }
+
+  /**
+   * ADR 0043 (VE-354): the pair's 2CP votes per district for one snapshot. VE-358: when the view's history serves tcp_total,
+   * they come from that snapshot's history rows (88 rows), the same figures every past tick carries, so the newest tick cannot
+   * read differently from the one before. Otherwise, or when that read is empty or fails, they are summed from the candidates
+   * layer (about 750 rows), which holds the present only. One read per snapshot, shared by latest() and timeline(). Null when
+   * every read fails or the candidates are not on this snapshot (a publish in progress): coverage is then unknown, never
+   * guessed, and a null is not remembered, so the next call tries again.
+   */
+  async function historyTcpTotals(snapshotId: string): Promise<Map<number, number> | null> {
+    if (!(await historyServesTcp())) return null
+    try {
+      const list = await rows<Pick<DistrictHistoryRow, 'district_id' | 'tcp_total' | 'snapshot_id'>>(LAYERS.district_history.id, {
+        where: `snapshot_id='${snapshotId.replace(/'/g, "''")}'`,
+        outFields: 'district_id,tcp_total,snapshot_id',
+      })
+      if (list.length === 0 || list.some((r) => r.snapshot_id !== snapshotId)) return null
+      // A null tcp_total is a seat with no 2CP pair: it stays unknown, as in tcpTotalsOf.
+      return tcpTotalsOf(list.map((r) => ({ district_id: r.district_id, tcp_votes: r.tcp_total })))
+    } catch {
+      return null
+    }
+  }
+  const candidateTcpTotals = (snapshotId: string): Promise<Map<number, number> | null> =>
+    rows<Pick<CandidateAttributes, 'district_id' | 'tcp_votes' | 'snapshot_id'>>(LAYERS.candidates.id, { outFields: 'district_id,tcp_votes,snapshot_id' })
+      .then((list) => (list.length > 0 && list.every((c) => c.snapshot_id === snapshotId) ? tcpTotalsOf(list) : null))
+      .catch(() => null)
+  let tcpTotalsMemo: { snapshotId: string; p: Promise<Map<number, number> | null> } | null = null
+  function tcpTotals(snapshotId: string): Promise<Map<number, number> | null> {
+    if (tcpTotalsMemo?.snapshotId === snapshotId) return tcpTotalsMemo.p
+    const p = historyTcpTotals(snapshotId).then((h) => h ?? candidateTcpTotals(snapshotId))
+    const memo = { snapshotId, p }
+    tcpTotalsMemo = memo
+    void p.then((v) => {
+      if (v === null && tcpTotalsMemo === memo) tcpTotalsMemo = null
+    })
+    return p
   }
 
   const geojson = async <P extends object,>(layer: number): Promise<GeoCollection<P>> => {
@@ -215,13 +258,16 @@ export function createAgolSource({
       // confirmed snapshot, or the layer is not on the status row's snapshot (a publish in progress): wait for history then.
       const st = lastRow ?? (await agolStatus())
       if (!st || st.snapshot_id === null || st.snapshot_at === null) return null
+      // Start the history layer's description now, so tcpTotals() below need not wait a round trip for it.
+      void historyFields()
       const fields = HISTORY_FIELDS.filter((f) => f !== 'snapshot_at' && f !== 'tcp_total')
       const got = await rows<Omit<DistrictHistoryRow, 'snapshot_at' | 'tcp_total'>>(LAYERS.districts.id, { outFields: fields.join(',') })
       if (got.length === 0 || got.some((r) => r.snapshot_id !== st.snapshot_id)) return null
       const snapshotId = st.snapshot_id
       const snapshotAt = st.snapshot_at
-      const now: DistrictHistoryRow[] = got.map((r) => ({ ...r, snapshot_at: snapshotAt, tcp_total: null }))
-      const statics = await this.statics()
+      const [statics, totals] = await Promise.all([this.statics(), tcpTotals(snapshotId)])
+      const stamped: DistrictHistoryRow[] = got.map((r) => ({ ...r, snapshot_at: snapshotAt, tcp_total: null }))
+      const now = totals ? withTcpTotals(stamped, totals) : stamped
       const enrolment = enrolmentByDistrict(now, statics.districtById.values())
       const countedPct = typeof st.votes_counted_pct === 'number' ? st.votes_counted_pct : statewidePct(now, enrolment)
       return { ticks: [{ snapshotId, snapshotAt, countedPct, synthetic: false }], rows: [now], enrolment, historyPending: true }
@@ -259,6 +305,14 @@ export function createAgolSource({
         else bySnapshot.set(r.snapshot_id, [r])
       }
       const groups = [...bySnapshot.values()].sort((a, b) => a[0]!.snapshot_at - b[0]!.snapshot_at)
+      // ADR 0043, VE-358: a view whose history serves tcp_total (vic26election_live_view_v2) already has it on every tick.
+      // Otherwise the current tick takes its 2CP votes from the candidates layer, which holds the present only, and past ticks
+      // stay unknown. Best effort, like the winners below.
+      if (groups.length > 0 && !(await historyServesTcp())) {
+        const last = groups[groups.length - 1]!
+        const totals = await tcpTotals(last[0]!.snapshot_id)
+        if (totals) groups[groups.length - 1] = withTcpTotals(last, totals)
+      }
       // ADR 0036: the live view's history has no elected_party, so the current tick takes the winners from the districts
       // layer (which does). Best effort: a failed read leaves the history rows as they are (the 2CP fallback applies).
       if (groups.length > 0) {

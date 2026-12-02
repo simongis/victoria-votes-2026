@@ -1,8 +1,10 @@
 // The public (Pages) build gate for which AGOL view it reads. Pure and import-free so vite.config.ts can use it
 // and the unit tests can reach it. ADR 0030: live data has its own view, so a public build accepts that view only;
-// trial and replay data live on the dev service and its view and can never be shown as real (hard rule 2).
+// trial and replay data live on the dev service and its view and can never be shown as real (hard rule 2). VE-358: the live
+// view is now v2, the same layers over the same live source plus district_history.tcp_total (ADR 0043); the first live view
+// (vic26election_live_view) is refused because its ticks would read differently from the newest one.
 
-export const LIVE_VIEW_NAME = 'vic26election_live_view'
+export const LIVE_VIEW_NAME = 'vic26election_live_view_v2'
 
 /** The service name is the path segment just before /FeatureServer. */
 function serviceName(url: URL): string | null {

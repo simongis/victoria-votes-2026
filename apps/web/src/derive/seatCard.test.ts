@@ -133,6 +133,15 @@ describe('seatCard Labor v Coalition (VE-328)', () => {
   })
 })
 
+describe('seatCard early count (VE-354, ADR 0043)', () => {
+  it('says Close, names the first-preference leader as ahead on first preferences, and shows no 2CP bar', () => {
+    const c = seatCard(seat({ leader: 'ALP', state: 'leading', close: true, earlyCount: true, tcp: null, fp: [{ party: 'ALP', votes: 100, pct: 36 }, { party: 'LIB', votes: 70, pct: 25 }] }), 'leader', st)
+    expect(c.chip).toEqual({ party: 'ALP', text: 'Close · LAB ahead' })
+    expect(c.fpLead).toBe('LAB ahead on first preferences, early count')
+    expect(c.tcp).toBeNull()
+  })
+})
+
 describe('seatCard wrong-pair seat (VE-348, ADR 0041)', () => {
   // Outside leader: One Nation tops first preferences while the VEC counts Labor v Liberal.
   // ADR 0042 (VE-351): no party leads it; the first-preference leader is kept only for the words.
