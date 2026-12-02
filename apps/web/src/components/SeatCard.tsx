@@ -70,6 +70,8 @@ export function SeatCard({ card }: { card: SeatCardText }) {
           <CodedText text={card.fpLead} />
         </p>
       )}
+      {/* ADR 0044 (VE-359): the VEC's pair leaves out the first-preference runner-up; the same line as the panel. */}
+      {card.noRunnerUp && <p className="seatcard__muted" data-testid="seat-card-no-runner-up">{card.noRunnerUp}</p>}
       {card.change && <ChangeLine change={card.change} />}
       {card.fp.length > 0 && (
         <ul className="seatcard__fp" aria-label="First preferences">

@@ -5,7 +5,7 @@ import { DOUBT, focusDetail, focusName, focusSummary, parseFocus, type Focus, ty
 import { OTHERS_KEY, contenderName, raceChips, raceHeadline, raceLanes, raceStatus, type Contender } from '../derive/tallyKey'
 import { noPreferencesYet } from '../derive/closest'
 import { HEADLINE_MIN_PCT, declaredOf, headlineParts, headlineText, legibleOn, shortHeadlineParts } from '../derive/headline'
-import { DECLARED_NOTICE, EARLY_COUNT_NOTE, MEDIA_CALLS_NOTE, PROVISIONAL_NOTICE } from '../footer'
+import { DECLARED_NOTICE, NEWS_MAPS_HEADING, NEWS_MAPS_NOTE, PROVISIONAL_NOTICE } from '../footer'
 import { PARTY_NAMES } from '../parties'
 import { nightWords } from '../derive/nightWords'
 import { css, usePalette } from '../theme/theme'
@@ -170,7 +170,7 @@ export function AboutSheet({ className, pollNote, final, dataLabel }: { classNam
             {/* The VEC's own wording, verbatim (ADR 0015, 0017). */}
             <span className="key__notice" data-testid="provisional">{final ? DECLARED_NOTICE : PROVISIONAL_NOTICE}</span>
             {!final && <small>Figures can change until each seat is declared.</small>}
-            {!final && <small data-testid="about-media-calls">{MEDIA_CALLS_NOTE}</small>}
+            {!final && <small data-testid="about-news-maps"><b>{NEWS_MAPS_HEADING}</b> {NEWS_MAPS_NOTE}</small>}
           </dd>
           {notLive && (
             <>
@@ -224,8 +224,7 @@ export function ReadingKey({ sourceNote, className, colourInfo, final, dataLabel
       {colourInfo && <div className="key__colour" data-testid="colour-info">{colourInfo}</div>}
       {/* VE-221 (B3): the one line on when seats settle; at Final there is nothing left to settle. */}
       {!final && <p data-testid="info-settle">Most seats are clear on the night; close ones take weeks.</p>}
-      {!final && <p data-testid="info-media-calls">{MEDIA_CALLS_NOTE}</p>}
-      {!final && <p data-testid="info-early-count">{EARLY_COUNT_NOTE}</p>}
+      {!final && <p data-testid="info-news-maps"><b>{NEWS_MAPS_HEADING}</b> {NEWS_MAPS_NOTE}</p>}
       {/* VE-170: the colour rule is said once, in colourInfo above; the tick key below is all this adds. */}
       {!final && !marksDrawn && (
         <ul className="key">

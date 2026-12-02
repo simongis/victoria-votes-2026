@@ -5,9 +5,8 @@ export const VEC_ATTRIBUTION = 'Data sourced from the Victorian Electoral Commis
 export const PROVISIONAL_NOTICE = `Provisional. ${VEC_ATTRIBUTION}.`
 /** VE-226 (finding 12): once every seat is declared, "Provisional" beside "has won" jars; the attribution stays verbatim. */
 export const DECLARED_NOTICE = `Declared results. ${VEC_ATTRIBUTION}.`
-/** VE-337: why "leading" is not "won". Shown in About and the map's info while any seat is undeclared. */
-export const MEDIA_CALLS_NOTE = 'Media outlets call seats from projections. The VEC declares seats after the full count, usually from the second week. This app shows the VEC count; a seat shows as won only when the VEC declares it.'
-/** ADR 0043 (VE-354): why a seat with a very early final-two count reads Close and not as the VEC's pair suggests. */
-export const EARLY_COUNT_NOTE = "Early count: until a quarter of a seat's votes have final-two figures, the seat reads Close and is led by first preferences."
 /** The short form for any shared image or export, so the label travels with a screenshot of the viz. */
 export const PROVISIONAL_SHORT = 'Provisional, source: VEC'
+/** ADR 0044 (VE-359): the info sheet's answer to "why is this map not the news maps". 44 words under the heading; it folds in VE-337 (won only when the VEC declares it) and ADR 0043 (early count reads Close) within the About and Map key word budgets. */
+export const NEWS_MAPS_HEADING = 'Why does this map differ from news maps?'
+export const NEWS_MAPS_NOTE = "News sites call or forecast seats; a seat is won only when the VEC declares it. This map differs when under a quarter of a seat's votes have final-two figures (it reads Close) or the VEC's final two may not be the top two."

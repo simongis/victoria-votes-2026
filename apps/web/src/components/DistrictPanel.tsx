@@ -14,6 +14,7 @@ import { css, usePalette } from '../theme/theme'
 import { getMotion } from '../state/motion'
 import { leaderCss, partyCss } from '../views/encoding'
 import { earlyCountLine } from '../derive/earlyCount'
+import { runnerUpLine } from '../derive/runnerUp'
 import { pairDoubtLine, pairDoubtNote, seatLeadWords, type PairDoubt } from '../derive/pairNote'
 import { midlineInk } from '../derive/midline'
 import { InfoButton } from './InfoButton'
@@ -138,7 +139,7 @@ function Side({ name, party, pct, votes, end }: { name: string | null; party: Pa
  * The ABC-style seat card head: both candidates either end of one bar with the 50% tick. VE-325: no "After preferences"
  * heading (the bar implies it) and party codes in colour; how many votes it rests on moved to More about the count.
  */
-function TwoCandidate({ seat: s, candidates, early = false }: { seat: Seat; candidates: CandidateAttributes[] | null; early?: boolean }) {
+function TwoCandidate({ seat: s, candidates, early = false, label = "VEC's early count" }: { seat: Seat; candidates: CandidateAttributes[] | null; early?: boolean; /** The small heading over a quiet bar; ADR 0044 uses "VEC's count" for a seat that is not an early count. */ label?: string }) {
   const pal = usePalette()
   const tcp = s.tcp!
   // The feed's two-candidate votes pick the pair; without them (replay, past ticks) the parties stand in for names.
@@ -151,7 +152,7 @@ function TwoCandidate({ seat: s, candidates, early = false }: { seat: Seat; cand
   return (
     <div className={early ? 'tc tc--early' : 'tc'} data-testid="panel-tcp">
       {/* VE-348: in a wrong-pair seat this bar is the VEC's early count, not the race; quieter and labelled as such. */}
-      {early && <p className="tc__label" data-testid="panel-tcp-label">VEC&apos;s early count</p>}
+      {early && <p className="tc__label" data-testid="panel-tcp-label">{label}</p>}
       <div className="tc__row">
         <Side name={ca ? personName(ca.candidate_name) : null} party={tcp.a} pct={tcp.pctA} votes={ca?.tcp_votes ?? null} />
         <Side name={cb ? personName(cb.candidate_name) : null} party={tcp.b} pct={pctB} votes={cb?.tcp_votes ?? null} end />
@@ -197,9 +198,10 @@ function MoreAboutCount({ seat: s, district, candidates, turnout }: { seat: Seat
   const pairVotes = (p: PartyBucket | null | undefined) => (p ? candidates.find((c) => c.party === p && (c.tcp_votes ?? 0) > 0)?.tcp_votes ?? null : null)
   const va = pairVotes(s.tcp?.a)
   const vb = pairVotes(s.tcp?.b)
-  const lead = leadFact(s, va !== null && vb !== null ? { a: va, b: vb } : null, formal || null)
+  const lead = s.noRunnerUp ? null : leadFact(s,va !== null && vb !== null ? { a: va, b: vb } : null, formal || null)
   const prefs = s.tcp && !s.tcpWithheld ? prefsFact((va ?? 0) + (vb ?? 0), formal) : null
-  const swing = swingFact(s, district)
+  // ADR 0044: for a pair without the runner-up, the pair's lead and swing are not the seat's result, so they are not listed.
+  const swing = s.noRunnerUp ? null : swingFact(s, district)
   const doubt = pairDoubtNote(s)
   const since = s.baseNote || '2022'
   const left = s.state === 'won' || s.stillToCount === null ? null : votesRounded(s.stillToCount)
@@ -286,7 +288,9 @@ function NightLine({ seat: s, night, doubt }: { seat: Seat; night: Night; doubt:
   const pal = usePalette()
   const d = night.pending ? '' : sparkPath(night.series, night.total, NIGHT_W, NIGHT_H, NIGHT_RANGE)
   // VE-324: with the VEC's pair in doubt the line is that pair's margin, so it is named as such.
-  const sides = nightLabels({ holder: s.base ? PARTY_NAMES[s.base] : null, pair: doubt ? { a: PARTY_NAMES[doubt.a], b: PARTY_NAMES[doubt.b] } : null })
+  // ADR 0044: likewise for a pair without the runner-up, whose margin is not the seat's result.
+  const shownPair = doubt ?? s.noRunnerUp ?? null
+  const sides = nightLabels({ holder: s.base ? PARTY_NAMES[s.base] : null, pair: shownPair ? { a: PARTY_NAMES[shownPair.a], b: PARTY_NAMES[shownPair.b] } : null })
   return (
     <figure className="night" data-testid="panel-night">
       <h3 className="panel__h">{sides.heading}</h3>
@@ -373,7 +377,7 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         <span className="panel__tools">
           {hasNight && (
             <InfoButton label="About the night line">
-              <p>{doubt ? "The line shows how far ahead each side of the VEC's counted pair was through the night. It breaks where the VEC changed the pair. On the dashed line they are level." : 'The line shows how far ahead each side was through the night. On the dashed line they are level. Above it the 2022 holder leads; below it they trail.'}</p>
+              <p>{doubt || s.noRunnerUp ? "The line shows how far ahead each side of the VEC's counted pair was through the night. It breaks where the VEC changed the pair. On the dashed line they are level." : 'The line shows how far ahead each side was through the night. On the dashed line they are level. Above it the 2022 holder leads; below it they trail.'}</p>
             </InfoButton>
           )}
           <button type="button" className="icon-btn" aria-label="Close district panel" onClick={onClose}>
@@ -411,13 +415,15 @@ export function DistrictPanel({ seat: s, candidates, onClose, closing = false, m
         {leadWords && doubt && <p className="panel__pairline" data-testid="panel-pair-line">{pairDoubtLine(doubt)}</p>}
         {/* ADR 0043 (VE-354): the VEC's 2CP is too early to read; say who leads on first preferences, in the same words as the card. */}
         {s.earlyCount && s.leader && <p className="panel__pairline" data-testid="panel-early-line">{earlyCountLine(PARTY_NAMES[s.leader])}</p>}
+        {/* ADR 0044 (VE-359): the VEC's pair leaves out the first-preference runner-up. Said at rest, in the card's words; no prediction. */}
+        {s.noRunnerUp && <p className="panel__pairline" data-testid="panel-no-runner-up">{runnerUpLine(s.noRunnerUp)}</p>}
         {colour === 'gains' && s.leader && <ChangeLine change={changeWords(s)} />}
       </div>
       {note && <p className="panel__note" data-testid="panel-replay-note">{note}</p>}
       {s.tcpWithheld ? (
         <p className="panel__note" data-testid="panel-tcp">{WITHHELD_LINE}</p>
       ) : s.tcp ? (
-        <TwoCandidate seat={s} candidates={candidates} early={leadWords !== null} />
+        <TwoCandidate seat={s} candidates={candidates} early={leadWords !== null || !!s.noRunnerUp} label={leadWords !== null || s.earlyCount ? undefined : "VEC's count"} />
       ) : s.earlyCount ? null : s.leader ? (
         <p className="panel__note" data-testid="panel-tcp">Two-candidate count not in yet</p>
       ) : null}

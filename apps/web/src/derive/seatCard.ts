@@ -3,6 +3,7 @@ import type { Colour } from '../state/view'
 import { lvcRead, swingShown } from './colour'
 import { changeWords, type ChangeWords } from './changeWords'
 import { earlyCountLine } from './earlyCount'
+import { runnerUpLine } from './runnerUp'
 import { seatLeadWords } from './pairNote'
 import type { Seat } from './seats'
 import { seatStatus, statusText } from './seatStatus'
@@ -32,6 +33,8 @@ export interface SeatCardText {
   fpLead: string | null
   /** VE-348: the label over the two-candidate bar in that same seat ("VEC's early count"); null otherwise. */
   tcpLabel: string | null
+  /** ADR 0044 (VE-359): "The VEC is counting A v B. P came second on first preferences and is not in this count."; null for every other seat. */
+  noRunnerUp: string | null
   /** The colour story's own figure (Trust's swing, Labor v Coalition's margin); null for the rest. */
   lens: string | null
   /** Words for a seat with nothing in yet. */
@@ -71,7 +74,7 @@ export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined
   const counted = s.pct === null ? null : `${s.pct.toFixed(1)}% counted`
   // A wrong-pair seat (ADR 0042) has no leader but is counted: it keeps its card (chip "In doubt", first preferences, the VEC's early count).
   const shown = s.leader ?? (s.wrongPair ? (s.fpLeader ?? null) : null)
-  if (!s.leader && !s.wrongPair) return { name: s.name, counted, chip: null, fp: [], tcp: null, fpLead: null, tcpLabel: null, lens: null, empty: 'No figures yet', change: colour === 'gains' ? changeWords(s) : null, lvc: null }
+  if (!s.leader && !s.wrongPair) return { name: s.name, counted, chip: null, fp: [], tcp: null, fpLead: null, tcpLabel: null, noRunnerUp: null, lens: null, empty: 'No figures yet', change: colour === 'gains' ? changeWords(s) : null, lvc: null }
   const fp = (s.fp ?? []).slice(0, 3).map((f) => ({ party: f.party, name: SHORT[f.party], pct: pc(f.pct), width: Math.max(0, Math.min(100, f.pct)) }))
   const t = s.tcp
   const tcp = t && t.b && !s.tcpWithheld ? { a: t.a, b: t.b, aName: SHORT[t.a], bName: SHORT[t.b], pctA: t.pctA, aText: pc(t.pctA), bText: pc(100 - t.pctA) } : null
@@ -82,7 +85,7 @@ export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined
   const tcpLabel = fpLead && tcp ? "VEC's early count" : null
   let lens: string | null = null
   if (colour === 'trust') {
-    const sw = swingShown(s, st)
+    const sw = s.noRunnerUp ? null : swingShown(s, st) // ADR 0044: the pair's swing is not the seat's result
     const r = sw === null ? 0 : Math.round(Math.abs(sw) * 10) / 10
     lens = sw === null || r === 0 ? null : `Swing ${r.toFixed(1)} ${sw > 0 ? 'to' : 'from'} Labor`
   }
@@ -93,11 +96,11 @@ export function seatCard(s: Seat, colour: Colour, st: DistrictStatic | undefined
       // 2022 Labor share of the final two; swing is Labor's, signed, so the sign names the side it moved to.
       const ba = st?.base_tcp_party_a, bp = st?.base_tcp_pct_a
       const base = st && ba && bp != null && (ba === 'ALP' || st.base_tcp_party_b === 'ALP') ? { party: 'ALP' as PartyBucket, pct: (ba === 'ALP' ? bp : 100 - bp).toFixed(1) } : null
-      const sw = swingShown(s, st)
+      const sw = s.noRunnerUp ? null : swingShown(s, st) // ADR 0044: the pair's swing is not the seat's result
       const v = sw === null ? 0 : Math.round(Math.abs(sw) * 10) / 10
       const toCoalition = r.coalition
       lvc = { kind: 'lvc', base, swing: sw === null || v === 0 ? null : { text: `swing ${v.toFixed(1)} to ${SHORT[sw > 0 ? 'ALP' : toCoalition]}`, party: sw > 0 ? 'ALP' : toCoalition } }
     } else lvc = { kind: 'other', a: s.tcp.a, b: s.tcp.b }
   }
-  return { name: s.name, counted, chip: seatChip(s), fp, tcp, fpLead, tcpLabel, lens, empty: null, change: colour === 'gains' ? changeWords(s) : null, lvc }
+  return { name: s.name, counted, chip: seatChip(s), fp, tcp, fpLead, tcpLabel, noRunnerUp: s.noRunnerUp ? runnerUpLine(s.noRunnerUp) : null, lens, empty: null, change: colour === 'gains' ? changeWords(s) : null, lvc }
 }

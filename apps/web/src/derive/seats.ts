@@ -16,6 +16,7 @@ import { enrolmentOf } from './enrolment'
 import { pairInDoubt } from './colour'
 import { isPairDoubt } from './pairNote'
 import { EARLY_2CP_SHARE, tcpCoverage } from './earlyCount'
+import { runnerUpOutsidePair, type NoRunnerUp } from './runnerUp'
 
 export const SEATS = 88
 export const MAJORITY = 45
@@ -93,6 +94,12 @@ export interface Seat {
   earlyCount?: boolean
   /** The VEC's pair in an early-count seat, names only (its share is withheld). Booth places still use it to read their own final-two figures. */
   earlyPair?: { a: PartyBucket; b: PartyBucket }
+  /**
+   * ADR 0044 (VE-359): the VEC's pair leaves out the party second on first preferences while no one has a majority. A label
+   * only: status, colour, tally and changing hands are untouched; the panel and card say so and do not present the pair's margin
+   * or swing as the result. Optional so older fixtures stay valid.
+   */
+  noRunnerUp?: NoRunnerUp
   base: PartyBucket | null
   baseNote: string
   /** First preferences by party bucket, largest first; parties with no votes left out. */
@@ -220,6 +227,9 @@ export function seatFromHistory(
   const outsideLeader = !declared && (pairExcludesFpLeader(r) || pairWithheld(r))
   // ADR 0043: a 2CP from under a quarter of the formal votes is an early count. ADR 0041 and 0042 seats (wrong pair, withheld) and
   // declared seats keep their own rules; an unknown coverage (null tcp_total) keeps the rules below as they were.
+  // ADR 0044: a label for a pair without the first-preference runner-up. A declared seat is settled; a wrong-pair or withheld seat has its own words.
+  const runnerUp = !declared && !outsideLeader && tcp ? runnerUpOutsidePair(fp, tcp) : null
+  const noRunnerUp: { noRunnerUp?: NoRunnerUp } = runnerUp && tcp?.b ? { noRunnerUp: { a: tcp.a, b: tcp.b, party: runnerUp } } : {}
   const coverage = tcpCoverage(r.tcp_total, fp.reduce((n, f) => n + f.votes, 0))
   if (!declared && !outsideLeader && tcp !== null && r.lead_party !== null && coverage !== null && coverage < EARLY_2CP_SHARE) {
     return {
@@ -233,6 +243,7 @@ export function seatFromHistory(
       close: true,
       earlyCount: true,
       ...(tcp.b ? { earlyPair: { a: tcp.a, b: tcp.b } } : {}),
+      ...noRunnerUp,
       fp,
     }
   }
@@ -280,6 +291,7 @@ export function seatFromHistory(
     changing: leader !== null && blank.base !== null && leader !== blank.base,
     pairDoubt: pairDoubtNow, // a declared seat is the VEC's settled result
     ...(outsideLeader ? { wrongPair: true, fpLeader: r.lead_party } : {}),
+    ...noRunnerUp,
     fp,
   }
 }
